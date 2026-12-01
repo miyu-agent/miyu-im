@@ -257,14 +257,11 @@ async fn mute_spares_the_owner_and_holds_no_one_else_back() {
 
 #[tokio::test]
 async fn poke_takes_the_mention_or_the_one_who_asked() {
+    // 戳成了就结束这一轮（施工 I-278），只有没戳成的那一轮接着说。
     let lines = Lines::new(
-        [
-            uses("qq_poke", "{}"),
-            uses("qq_poke", "{}"),
-            uses("qq_poke", "{}"),
-        ]
-        .into_iter()
-        .flatten(),
+        [pokes("{}"), pokes("{}")]
+            .into_iter()
+            .chain(uses("qq_poke", "{}")),
     );
     let (home, mut napcat) = up(&lines).await;
     let words = json!([at(MEMBER), plain(" 戳他")]);
@@ -289,6 +286,7 @@ async fn poke_takes_the_mention_or_the_one_who_asked() {
         action["params"],
         json!({"group_id": GROUP, "user_id": IMPOSTOR})
     );
+    assert_eq!(lines.requests().len(), 2, "戳成了就结束这一轮，不再请求");
     // @ 了两个人。
     let words = json!([at(MEMBER), at(MANAGER), plain(" 戳")]);
     assert_eq!(
@@ -303,12 +301,9 @@ async fn poke_takes_the_mention_or_the_one_who_asked() {
 async fn poke_takes_the_member_she_names() {
     // 施工 I-32：她给了号的戳这个号（@ 的不管）；不在群里的不戳，答哪个号。
     let lines = Lines::new(
-        [
-            uses("qq_poke", r#"{"user":40001}"#),
-            uses("qq_poke", r#"{"user":59999}"#),
-        ]
-        .into_iter()
-        .flatten(),
+        [pokes(r#"{"user":40001}"#)]
+            .into_iter()
+            .chain(uses("qq_poke", r#"{"user":59999}"#)),
     );
     let (home, mut napcat) = up(&lines).await;
     let words = json!([at(MANAGER), plain(" 戳一下小明")]);
@@ -390,10 +385,9 @@ async fn she_reads_the_group_announcements_newest_first() {
 #[tokio::test]
 async fn a_private_chat_recalls_and_pokes_but_cannot_mute_and_local_sessions_have_none() {
     let lines = Lines::new(
-        [uses("qq_recall", "{}"), uses("qq_poke", "{}")]
+        uses("qq_recall", "{}")
             .into_iter()
-            .flatten()
-            .chain([Line::says("本机。")]),
+            .chain([pokes("{}"), Line::says("本机。")]),
     );
     let (home, mut napcat) = up(&lines).await;
     napcat.send(private_frame(ADMIN, 51, json!([quote(77), plain("撤了")])));
@@ -446,7 +440,8 @@ async fn a_private_chat_recalls_and_pokes_but_cannot_mute_and_local_sessions_hav
     .await
     .expect("发得进");
     let deadline = tokio::time::Instant::now() + WAIT;
-    while lines.requests().len() < 5 {
+    // 撤回两次请求、戳成了一次（施工 I-278 起戳完不再请求），本机的是第四次。
+    while lines.requests().len() < 4 {
         assert!(
             tokio::time::Instant::now() < deadline,
             "等不到本机那一次请求"
@@ -454,9 +449,9 @@ async fn a_private_chat_recalls_and_pokes_but_cannot_mute_and_local_sessions_hav
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     assert!(
-        platform_tools(&lines.requests()[4]).is_empty(),
+        platform_tools(&lines.requests()[3]).is_empty(),
         "本机的会话没有：{:?}",
-        lines.requests()[4].tools
+        lines.requests()[3].tools
     );
     no_platform(&mut napcat);
     stopped(home).await;

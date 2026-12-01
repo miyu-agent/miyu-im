@@ -328,7 +328,8 @@ async fn tools_on_a_lane_look_at_its_own_trigger() {
     let (release_a, hold_a) = oneshot::channel();
     let lines = Lines::new([
         Line::says("回A").released_by(hold_a),
-        Line::uses("", "qq_poke", "{}"),
+        // 戳完接着说（施工 I-278：不写 `end` 的戳完就结束这一轮）。
+        Line::uses("", "qq_poke", r#"{"end":false}"#),
         Line::uses("", "qq_fetch_media", r#"{"msg":"999"}"#),
         Line::says("好"),
     ]);
