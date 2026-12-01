@@ -121,7 +121,8 @@ async fn other_calls_of_the_step_still_run() {
     assert_eq!(
         seen,
         [
-            ("qq_poke".to_string(), json!("ok"), Value::Null),
+            // 戳成了也结束这一轮（施工 I-278）。
+            ("qq_poke".to_string(), json!("ok"), json!(true)),
             (SKIP_REPLY.to_string(), json!("ok"), json!(true)),
         ],
         "{events:#?}"

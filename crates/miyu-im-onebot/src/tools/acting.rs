@@ -165,7 +165,12 @@ fn answered(call: &Call, act: &Act, outcome: Result<Option<String>, Undone>) -> 
     match (outcome, act) {
         (Ok(learned), Act::Poke { user, .. }) => {
             let who = learned.unwrap_or_else(|| who(user.clone()));
-            call.answers.say("poked", &[("who", &who)], false)
+            let mut answer = call.answers.say("poked", &[("who", &who)], false);
+            // 戳完默认结束这一轮（施工 I-278，项目主人 12-01 定：同表情包的 `meme_send`，默认只戳不说话），`end` 写假的接着说。
+            if call.args["end"].as_bool().unwrap_or(true) {
+                answer["end_turn"] = Value::Bool(true);
+            }
+            answer
         }
         // 她给的号不在群里（施工 I-32）：照 `mention` 答哪个号。
         (Err(Undone("not-members", Some(number))), _) => {

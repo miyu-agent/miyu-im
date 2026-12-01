@@ -1,4 +1,4 @@
 {
-  "description": "Poke user, else the one @-mentioned in the message you are answering, else its sender.",
-  "parameters": {"type":"object","properties":{"user":{"type":"integer"}}}
+  "description": "Poke user, else the one @-mentioned in the message you are answering, else its sender. Ends your turn unless end is false.",
+  "parameters": {"type":"object","properties":{"user":{"type":"integer"},"end":{"type":"boolean"}}}
 }

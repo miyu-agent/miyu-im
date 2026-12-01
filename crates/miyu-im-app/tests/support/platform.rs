@@ -95,6 +95,11 @@ pub fn uses(tool: &'static str, args: &'static str) -> [Line; 2] {
     [Line::uses("", tool, args), Line::says("好。")]
 }
 
+/// 她戳一戳，参数是 `args`：戳成了这一轮就结束（施工 I-278），后面不再请求，所以只有一句。
+pub fn pokes(args: &'static str) -> Line {
+    Line::uses("", "qq_poke", args)
+}
+
 /// 起核心、桥、假 NapCat：她照 `lines` 说。
 pub async fn up(lines: &Lines) -> (Home, Answering) {
     let (home, napcat, _) = started_ranked(
