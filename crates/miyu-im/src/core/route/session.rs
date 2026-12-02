@@ -433,4 +433,17 @@ impl Route {
     pub(super) fn whitelisted(&self, who: &ExternalId) -> bool {
         self.whitelist.iter().any(|one| one == who.as_str())
     }
+
+    /// 记成谁（`session.send` 的 `as`）：平台身份 `external`，场所里的身份 `role`（私聊不写）；白名单成员另写 `trusted`
+    /// （核心 SEC-9，施工 I-286：关起来的会话里他直接叫她的那一轮照会话的级别跑）。主人本人核心照对应表认，不用写。
+    pub(super) fn acting(&self, external: &ExternalId, role: Option<&str>) -> Value {
+        let mut acting = json!({"external": external});
+        if let Some(role) = role {
+            acting["role"] = json!(role);
+        }
+        if self.whitelisted(external) {
+            acting["trusted"] = json!(true);
+        }
+        acting
+    }
 }

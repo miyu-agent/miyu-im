@@ -371,6 +371,10 @@ fn kept(event: &Event) -> Option<Kept> {
     if let Some(role) = external.role {
         acting["role"] = json!(role);
     }
+    // 白名单成员抄进支线也照样带上（核心 SEC-9，施工 I-286）。
+    if external.trusted {
+        acting["trusted"] = json!(true);
+    }
     let mut params = json!({"text": text, "as": acting, "venue": venue});
     if !attachments.is_empty() {
         params["attachments"] = json!(attachments);

@@ -7,8 +7,8 @@
 //! （第 14 条），要问判官的只记下。只有主线，不分派（「施工时定的」第 74 条）。
 
 use miyu_chat::{
-    Chain, Chatty, Clock, Conditions, Ctx, Facts, Inbound, Mode, Outcome, Pending, Reply, Route,
-    Supersede, VenueKind, Verdict, conditions, quota_full, rate_full, supersede,
+    Chain, Chatty, Clock, Conditions, Ctx, Facts, Inbound, Kind, Mode, Outcome, Pending, Reply,
+    Route, Standing, Supersede, VenueKind, Verdict, conditions, quota_full, rate_full, supersede,
 };
 
 use miyu_client::ids::ExternalId;
@@ -64,6 +64,23 @@ pub(super) struct Decision {
     pub(super) conclusion: Conclusion,
     /// 进站挂接点改了结论的（施工 O-43 中，`steering`）：意见和给出它的包；没改的是空的。
     pub(super) steered: Option<Steered>,
+}
+
+impl Decision {
+    /// 开这一轮时担保「直接叫她」（核心 SEC-9 的 `session.respond` `direct`，施工 I-286）：没问判官就定了回、发的人
+    /// `standing` 是终端管理员或白名单成员、条件里有冲她来的（@ 她、以触发词开头）。戳一戳、续聊、判官判出来的都不算；
+    /// 群主、群管理员不算（`standing` 不看平台上的角色）。
+    pub(super) fn direct(&self, standing: Standing) -> bool {
+        self.conclusion == Conclusion::Reply
+            && matches!(standing, Standing::Admin | Standing::Whitelisted)
+            && self.passed.as_ref().is_some_and(|passed| {
+                passed
+                    .conditions
+                    .hits
+                    .iter()
+                    .any(|hit| hit.kind == Kind::Direct)
+            })
+    }
 }
 
 /// 放行了的一条怎么走的。
@@ -168,6 +185,8 @@ fn pass(case: &Case<'_>, verdict: &Verdict) -> (Passed, Vec<u64>) {
     (passed, msgs)
 }
 
+#[cfg(test)]
+mod direct_tests;
 #[cfg(test)]
 mod follow_tests;
 #[cfg(test)]

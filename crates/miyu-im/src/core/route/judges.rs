@@ -39,6 +39,9 @@ pub(super) struct Tag {
     pub(super) text: String,
     /// 开这一轮时多带的事实：为什么叫她（施工 I-16，`primer`）；判下来要回以前是空的。
     pub(super) facts: Vec<serde_json::Value>,
+    /// 开这一轮时担保是直接叫她的（核心 SEC-9，施工 I-286，[`Decision::direct`](super::decide::Decision::direct)）：
+    /// `session.respond` 写 `direct`。判下来要回以前、看一眼、定时开的都是 `false`。
+    pub(super) direct: bool,
 }
 
 /// 交给判官的一条：判官回来时算分、记判断要的，都在交出去的那一刻定下（「施工时定的」第 100 条）。

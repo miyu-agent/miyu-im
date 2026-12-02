@@ -334,6 +334,7 @@ impl Route {
             who: String::new(),
             text: String::new(),
             facts: Vec::new(),
+            direct: false,
         };
         let count = to.len();
         match self
@@ -371,6 +372,7 @@ impl Route {
             who: String::new(),
             text: String::new(),
             facts: Vec::new(),
+            direct: false,
         };
         match self.respond(&session, &[], &facts, &tag).await? {
             Responded::Asked => {

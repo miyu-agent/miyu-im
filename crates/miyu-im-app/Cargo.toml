@@ -78,3 +78,8 @@ path = "tests/all.rs"
 [[test]]
 name = "stranger_log"
 path = "tests/stranger_log.rs"
+
+# 群里可信的人直接叫她的那一轮照会话的级别跑（施工 I-286）：装着日志订阅者，读核心的 `turn trust`。
+[[test]]
+name = "trusted"
+path = "tests/trusted.rs"

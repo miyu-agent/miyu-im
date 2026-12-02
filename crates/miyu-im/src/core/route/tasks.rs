@@ -257,6 +257,7 @@ impl Route {
             who: String::new(),
             text: String::new(),
             facts: Vec::new(),
+            direct: false,
         };
         let asked = self.respond(&session, &[], &facts, &tag).await?;
         if asked == Responded::Asked {
