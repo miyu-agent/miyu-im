@@ -341,7 +341,7 @@ fn card_key(platform: &str, id: &Id) -> String {
 mod tests;
 
 /// 「其他群」卡的默认值（施工 I-16）：限流只照出厂的那一格时，换成「其他群」那张卡没写时自己补的 [`OTHER_GROUPS_RATE`](crate::rules::OTHER_GROUPS_RATE)（出厂群规则是名单里
-/// 的群的 30/60）。
+/// 的群的 10/60，I-285 以前 30/60）。
 fn other_groups(mut defaults: Value) -> Value {
     if defaults["rate"]["from"] == "factory" {
         defaults["rate"] = json!({"value": crate::rules::OTHER_GROUPS_RATE, "from": "factory"});

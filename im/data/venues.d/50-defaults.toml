@@ -1,6 +1,6 @@
 # 群聊桥的出厂场所规则（docs/blueprint/chat.md 第一条，internal/designs/18-通讯平台.md 第四节）。
 #
-# 软件包的默认值：群走主动回复判断，私聊每条都回；群限流 30 轮/60 秒（「其他群」5/300，卡片那一层写），私聊 5/300；群里最多三条
+# 软件包的默认值：群走主动回复判断，私聊每条都回；群限流 10 轮/60 秒（I-285，项目主人 12-03 照主群在用的定；原来 30；「其他群」5/300，卡片那一层写），私聊 5/300；群里最多三条
 # 支线、带 30 条群聊记录，AI 看得到 QQ 号（I-16 照旧版），私聊串行。群里仅发送最终消息（施工 O-57），私聊每一步都发。
 #
 # 不写 persona、preset：跟着核心的默认走（核心的 persona.default，预设以后照 preset.default）；写了反而把终端管理员改的默认
@@ -12,7 +12,7 @@
 [[rule]]
 match = { kind = "group" }
 discipline = "chatty"
-rate = "30/60s"
+rate = "10/60s"
 parallel = 3
 outbound = { final_only = true }
 recent = 30

@@ -144,7 +144,7 @@ fn the_factory_data_is_read_clean() {
         applied.resolved.entries.get("discipline"),
         Some(&factory(text("chatty"), 14))
     );
-    // 群 1 不在名单里：限流照「其他群」那张卡写的 5/300（施工 I-16，出厂群规则是名单里的群的 30/60）。
+    // 群 1 不在名单里：限流照「其他群」那张卡写的 5/300（施工 I-16，出厂群规则是名单里的群的 10/60，I-285 以前 30/60）。
     assert_eq!(
         applied.resolved.entries.get("rate"),
         Some(&entry(
