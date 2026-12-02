@@ -41,6 +41,25 @@ fn passed_ones_say_how_they_were_called_or_judged() {
         why(&body),
         json!({"reason": "unjudged", "trigger": "direct"})
     );
+    // 施工 I-281：戳了她、概率触发认得出（原来表里漏了，写成没有触发、直接开的写成叫了她）。
+    for kind in ["poked", "sampled"] {
+        let only = json!([{"kind": kind, "bonus": 0.0}]);
+        let body = json!({"inbound": "pass", "route": "commit", "conditions": only});
+        assert_eq!(why(&body), json!({"reason": kind}), "{kind}");
+        let body = json!({"inbound": "pass", "route": "judge", "conditions": only});
+        assert_eq!(
+            why(&body),
+            json!({"reason": "unjudged", "trigger": kind}),
+            "{kind}"
+        );
+    }
+    let both = json!([{"kind": "sampled"}, {"kind": "after_speaking"}]);
+    let body = json!({"inbound": "pass", "route": "judge", "conditions": both});
+    assert_eq!(
+        why(&body),
+        json!({"reason": "unjudged", "trigger": "after_speaking"}),
+        "刚说过话排在前面"
+    );
     let body = json!({"inbound": "pass", "route": "moderation_only", "conditions": []});
     assert_eq!(why(&body), json!({"reason": "moderation"}));
     let body = json!({"inbound": "pass", "route": "record", "conditions": []});
