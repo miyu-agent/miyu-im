@@ -109,6 +109,7 @@ pub(crate) fn facts() -> Facts {
         quotes_other: false,
         textless: false,
         media_only: false,
+        poked: false,
         hollow: false,
     }
 }

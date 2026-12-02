@@ -123,10 +123,9 @@ impl Route {
         let place = self
             .place(platform, group.clone(), posted.bot.clone())
             .await;
-        // 拍了拍她的当作冲她来的一条（施工 I-248，项目主人 11-17 定：交给群里现有的判断定回不回）；场所的格不写 @ 了她，核心照
-        // `poke` 那一格画。
-        let called = flags.mentions_me || posted.poke.is_some();
-        let calls_her = addressed(VenueKind::Group, called, &text, &keywords);
+        // 戳了她的不算冲她来（施工 I-278 下，项目主人 12-02 定：同概率触发是次要触发，`miyu_chat::Kind::Poked`）；场所的格不写
+        // @ 了她，核心照 `poke` 那一格画。
+        let calls_her = addressed(VenueKind::Group, flags.mentions_me, &text, &keywords);
         let message = Message {
             id: platform.command_id(&posted.bot, posted.message_id, posted.time),
             number: posted.message_id,
@@ -167,7 +166,8 @@ impl Route {
             sender: external,
             name: posted.name.clone(),
             text: message.text.clone(),
-            mentions_me: called,
+            mentions_me: flags.mentions_me,
+            poked: posted.poke.is_some(),
             quotes_me,
             mentions_others: !mentions.is_empty(),
             reply_to: posted.segments.reply_to.clone(),

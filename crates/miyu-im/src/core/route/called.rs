@@ -53,6 +53,8 @@ pub(super) struct Heard {
     pub(super) text: String,
     /// @ 了她。
     pub(super) mentions_me: bool,
+    /// 戳了她（施工 I-278 下）：次要触发，不算冲她来。
+    pub(super) poked: bool,
     /// 引用了她的话（照投影认）：不算叫她（施工 I-20），续聊照它分引用的是不是别人。
     pub(super) quotes_me: bool,
     /// @ 了别人。
@@ -361,6 +363,7 @@ impl Route {
             hollow: heard.wordless
                 || heard.text.trim().is_empty()
                 || miyu_chat::hollow(&heard.text, &keywords),
+            poked: heard.poked,
         };
         let pendings: Vec<Pending> = group
             .committed()

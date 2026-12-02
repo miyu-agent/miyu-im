@@ -184,6 +184,7 @@
     "watch/condition-followup": "跟进",
     "watch/condition-after_speaking": "刚说过话",
     "watch/condition-moderation": "疑似违规",
+    "watch/condition-poked": "戳了 AI",
     "watch/score": "{total} 门槛 {threshold}",
     "watch/judge": "判官 {seconds} 秒：{reason}",
     "watch/judge-timeout": "判官 {seconds} 秒内没有回复",

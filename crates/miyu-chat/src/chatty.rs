@@ -18,6 +18,7 @@ mod followup;
 mod group;
 mod moderation;
 mod person;
+mod poked;
 mod restraint;
 mod sampled;
 mod score;
@@ -55,6 +56,8 @@ pub struct Facts {
     /// 冲她来的这一条是不是只叫了她、没说别的（施工 I-29，[`hollow()`](crate::hollow())，没有字、只有图的也算）：冲她来照样
     /// 成立，不加 `direct` 分。
     pub hollow: bool,
+    /// 是不是群里有人戳了她（施工 I-278 下）：算次要触发 [`Kind::Poked`]，不算冲她来。
+    pub poked: bool,
 }
 
 /// 她在这个场所真发出的一轮回复，外面从场所会话的日志（`venue.delivered`）投影出来交进来。一轮拆成几段发也只算一轮
@@ -185,6 +188,9 @@ pub enum Kind {
     AfterSpeaking,
     /// 违规旗：进站链插的旗，只让判官认真查一眼。
     Moderation,
+    /// 戳了她（施工 I-278 下，项目主人 2026-12-02 定：同概率触发是次要触发）：不加分、不算冲她来。主动回复判断开着的交判官，判不了的
+    /// 不回；关着的由线路规程直接开一轮。终端管理员、白名单成员、跳过判断的人戳她也照这样，那几份名单只管冲她来的。
+    Poked,
     /// 概率触发抽中了（施工 I-197）：别的都不成立时才有，不加分。
     Sampled,
 }
@@ -207,7 +213,7 @@ pub struct Conditions {
 }
 
 impl Conditions {
-    /// 主触发：照冲她来、续聊、跟进、刚说过话、违规旗的先后取第一个成立的（「怎么走」第 7 条）；一个都没有是 `None`。
+    /// 主触发：照冲她来、续聊、跟进、刚说过话、违规旗、戳了她、概率触发的先后取第一个成立的（「怎么走」第 7 条）；一个都没有是 `None`。
     /// 只用来归类：日志、贴不贴表情写哪一种。
     pub fn primary(&self) -> Option<Kind> {
         [
@@ -216,6 +222,7 @@ impl Conditions {
             Kind::FollowUp,
             Kind::AfterSpeaking,
             Kind::Moderation,
+            Kind::Poked,
             Kind::Sampled,
         ]
         .into_iter()
@@ -307,14 +314,15 @@ pub trait Lift {
     fn lift(&self, ctx: &LiftCtx<'_>) -> f64;
 }
 
-/// 自带的加值项，照这个先后：冲她来、续聊、跟进、刚说过话、违规旗（「怎么走」第 1 条）。
-fn bonuses() -> [&'static dyn Bonus; 6] {
+/// 自带的加值项，照这个先后：冲她来、续聊、跟进、刚说过话、违规旗、戳了她、概率触发（「怎么走」第 1 条）。
+fn bonuses() -> [&'static dyn Bonus; 7] {
     [
         &direct::Item,
         &continuation::Item,
         &followup::Item,
         &after_speaking::Item,
         &moderation::Item,
+        &poked::Item,
         &sampled::Item,
     ]
 }

@@ -243,6 +243,9 @@ fn an_unjudged_call_to_her_is_answered_and_the_rest_only_recorded() {
             &[Kind::Continuation][..],
             &[Kind::AfterSpeaking],
             &[Kind::Continuation, Kind::AfterSpeaking, Kind::Moderation],
+            // 戳了她的是次要触发（施工 I-278 下，项目主人 12-02 定）：判不了的不回，同概率触发。
+            &[Kind::Poked],
+            &[Kind::Sampled],
         ] {
             let written = body(&with(kinds), Standing::Member, Some(judged));
             assert_eq!(written["outcome"], "record", "{why:?} {kinds:?}：{written}");
@@ -334,6 +337,7 @@ fn kinds_read_back_as_written() {
         Kind::Continuation,
         Kind::AfterSpeaking,
         Kind::Moderation,
+        Kind::Poked,
     ] {
         let conditions = Conditions {
             hits: vec![Hit { kind, bonus: 0.0 }],
@@ -357,7 +361,13 @@ fn kinds_read_back_as_written() {
     }
     assert_eq!(
         names,
-        ["direct", "continuation", "after_speaking", "moderation"]
+        [
+            "direct",
+            "continuation",
+            "after_speaking",
+            "moderation",
+            "poked"
+        ]
     );
     // 抽样删了（施工 I-88）：旧日志里的 `probability` 认不出，投影照「认不出的种类不要」。
     assert_eq!(kind_of("probability"), None);
