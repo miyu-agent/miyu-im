@@ -184,6 +184,7 @@
     "watch/condition-followup": "added during the reply",
     "watch/condition-after_speaking": "AI just spoke",
     "watch/condition-moderation": "possible violation",
+    "watch/condition-poked": "poked the AI",
     "watch/score": "{total} vs bar {threshold}",
     "watch/judge": "judge {seconds}s: {reason}",
     "watch/judge-timeout": "judge timed out after {seconds}s",

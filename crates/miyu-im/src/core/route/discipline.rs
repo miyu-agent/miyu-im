@@ -58,13 +58,16 @@ impl Discipline {
     pub(super) fn keep(self, found: Conditions) -> Conditions {
         let kept = |kind: Kind| match self {
             Discipline::Chatty | Discipline::EveryMessage => true,
-            // 概率触发抽中的（施工 I-197，设计 12）哪种规程都算：判断关着的照它直接开一轮。
+            // 概率触发抽中的（施工 I-197，设计 12）、戳了她的（施工 I-278 下）哪种规程都算：判断关着的照它直接开一轮。
             Discipline::WhenCalled => {
-                matches!(kind, Kind::Direct | Kind::Moderation | Kind::Sampled)
+                matches!(
+                    kind,
+                    Kind::Direct | Kind::Moderation | Kind::Poked | Kind::Sampled
+                )
             }
             Discipline::Wake => matches!(
                 kind,
-                Kind::Direct | Kind::Continuation | Kind::Moderation | Kind::Sampled
+                Kind::Direct | Kind::Continuation | Kind::Moderation | Kind::Poked | Kind::Sampled
             ),
         };
         Conditions {

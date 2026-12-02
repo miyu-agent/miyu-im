@@ -92,6 +92,7 @@ pub(super) fn facts(standing: Standing, addressed: bool) -> Facts {
         textless: false,
         media_only: false,
         hollow: false,
+        poked: false,
     }
 }
 

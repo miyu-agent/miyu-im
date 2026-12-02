@@ -223,12 +223,13 @@ pub(super) fn kind_of(name: &str) -> Option<Kind> {
 }
 
 /// 条件的种类和写法。
-const KINDS: [(Kind, &str); 6] = [
+const KINDS: [(Kind, &str); 7] = [
     (Kind::Direct, "direct"),
     (Kind::Continuation, "continuation"),
     (Kind::FollowUp, "followup"),
     (Kind::AfterSpeaking, "after_speaking"),
     (Kind::Moderation, "moderation"),
+    (Kind::Poked, "poked"),
     (Kind::Sampled, "sampled"),
 ];
 

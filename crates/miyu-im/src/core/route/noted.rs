@@ -71,6 +71,7 @@ fn reason(body: &Value) -> Value {
                 Some("continuation") => "continued",
                 Some("after_speaking") => "after_speaking",
                 Some("sampled") => "sampled",
+                Some("poked") => "poked",
                 _ => "called",
             };
             json!({"reason": reason})

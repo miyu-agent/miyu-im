@@ -31,6 +31,7 @@ fn all() -> Conditions {
             hit(Kind::Continuation, 0.1),
             hit(Kind::AfterSpeaking, 0.1),
             hit(Kind::Moderation, 0.0),
+            hit(Kind::Poked, 0.0),
         ],
     }
 }
@@ -83,23 +84,23 @@ fn the_four_are_read_by_name_and_anything_else_is_chatty() {
 
 #[test]
 fn each_keeps_its_own_conditions() {
-    use Kind::{AfterSpeaking, Continuation, Direct, Moderation};
+    use Kind::{AfterSpeaking, Continuation, Direct, Moderation, Poked};
     assert_eq!(
         kinds(&Discipline::Chatty.keep(all())),
-        [Direct, Continuation, AfterSpeaking, Moderation]
+        [Direct, Continuation, AfterSpeaking, Moderation, Poked]
     );
     // 关了主动回复判断：只有被叫才回，续聊不算（施工 I-16，照旧版）；唤醒的回复以后一小段时间照续聊算。
     assert_eq!(
         kinds(&Discipline::WhenCalled.keep(all())),
-        [Direct, Moderation]
+        [Direct, Moderation, Poked]
     );
     assert_eq!(
         kinds(&Discipline::Wake.keep(all())),
-        [Direct, Continuation, Moderation]
+        [Direct, Continuation, Moderation, Poked]
     );
     assert_eq!(
         kinds(&Discipline::EveryMessage.keep(all())),
-        [Direct, Continuation, AfterSpeaking, Moderation]
+        [Direct, Continuation, AfterSpeaking, Moderation, Poked]
     );
     assert_eq!(
         Discipline::Chatty.keep(all()).hits[0].bonus,
@@ -164,4 +165,28 @@ fn each_goes_its_own_way() {
         "违规旗不改它：有字的本来就回"
     );
     assert_eq!(way(every, &direct, Standing::Member, true), Route::Record);
+}
+
+#[test]
+fn a_poke_goes_to_the_judge_when_judging_and_straight_to_her_when_not() {
+    // 施工 I-278 下（项目主人 12-02 定）：戳了她是次要触发，同概率触发。开着主动回复判断的谁戳都交判官（终端管理员也是），
+    // 关着的直接开一轮。
+    let poked = only(&[Kind::Poked]);
+    for standing in [Standing::Member, Standing::Admin, Standing::Whitelisted] {
+        assert_eq!(
+            way(Discipline::Chatty, &poked, standing, false),
+            Route::Judge,
+            "{standing:?}"
+        );
+        assert_eq!(
+            way(
+                Discipline::WhenCalled,
+                &Discipline::WhenCalled.keep(poked.clone()),
+                standing,
+                false
+            ),
+            Route::Commit,
+            "{standing:?}"
+        );
+    }
 }

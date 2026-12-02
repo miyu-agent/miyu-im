@@ -184,6 +184,7 @@
     "watch/condition-followup": "返信中の追加",
     "watch/condition-after_speaking": "話したばかり",
     "watch/condition-moderation": "違反の疑い",
+    "watch/condition-poked": "AI をつついた",
     "watch/score": "{total}（基準 {threshold}）",
     "watch/judge": "判定 {seconds} 秒：{reason}",
     "watch/judge-timeout": "判定が {seconds} 秒で時間切れ",
