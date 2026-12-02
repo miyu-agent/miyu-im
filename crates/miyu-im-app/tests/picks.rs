@@ -50,6 +50,10 @@ async fn slash_persona_and_preset_list_with_numbers_and_switch_by_number() {
     // 项目主人 11-10：QQ 里没有 /persona、/preset，要和 /model 一个样。
     let home = Home::new(&Script::new([]));
     let dir = miyu_im::dirs::state(&home.root);
+    // 核心 PE-9 起出厂不带人格：你那一层写一个，列得出来。
+    let persona = home.root.personas().join("tester");
+    std::fs::create_dir_all(&persona).expect("建得了");
+    std::fs::write(persona.join("persona.toml"), "[persona]\nname = \"测试\"\n").expect("写得进");
     let bridge = bridge(&home).await;
     let mut napcat = admin_napcat(bridge.port).await;
     for (say, command, key) in [(10, "/persona", "persona"), (20, "/preset", "preset")] {

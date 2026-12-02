@@ -13,8 +13,8 @@ use miyu_session::testkit::{Play, Script};
 
 use crate::support::*;
 
-/// 等终端管理员的私聊的会话说完 `turns` 轮，停下全部会话（像核心重启过），交回它唯一的那一段日志。
-async fn stopped_segment(home: &Home, turns: usize) -> PathBuf {
+/// 等终端管理员的私聊的会话说完 `turns` 轮，重启核心（停下全部会话，换一个核心），交回它唯一的那一段日志。
+async fn stopped_segment(home: &mut Home, turns: usize) -> PathBuf {
     within("这一轮说完", async {
         loop {
             let ended = home
@@ -30,7 +30,7 @@ async fn stopped_segment(home: &Home, turns: usize) -> PathBuf {
         }
     })
     .await;
-    home.stop_sessions().await;
+    home.restart_core().await;
     let sessions = home.sessions();
     assert_eq!(sessions.len(), 1, "{sessions:?}");
     let segments: Vec<PathBuf> = std::fs::read_dir(home.root.session_dir(&sessions[0]))
@@ -45,7 +45,7 @@ async fn stopped_segment(home: &Home, turns: usize) -> PathBuf {
 #[tokio::test]
 async fn a_venue_whose_session_log_broke_goes_on_in_a_fresh_session() {
     let script = Script::new([Play::Says("一"), Play::Says("二"), Play::Says("三")]);
-    let home = Home::new(&script);
+    let mut home = Home::new(&script);
     let first = bridge(&home).await;
     let mut napcat = admin_napcat(first.port).await;
     napcat.admin_says(1, "头一句").await;
@@ -53,7 +53,7 @@ async fn a_venue_whose_session_log_broke_goes_on_in_a_fresh_session() {
     // 桥停着的时候坏的（像整机重启过）：桥连着的话，会话一停它就再订阅、又载入了，日志坏不到没载入的会话上。
     drop(napcat);
     first.stop().await.expect("停得下");
-    let segment = stopped_segment(&home, 1).await;
+    let segment = stopped_segment(&mut home, 1).await;
     let text = std::fs::read_to_string(&segment).expect("读得了");
     let mut lines: Vec<&str> = text.lines().collect();
     let middle = lines.len() / 2;

@@ -190,6 +190,7 @@ impl ModelPort for Lines {
                 cache_write: 0,
                 output: 10,
                 reasoning: None,
+                context: None,
             };
             reports.ended(Some(usage), None, None, None);
         });
