@@ -14,14 +14,17 @@
 use miyu_chat::Why;
 use serde_json::{Value, json};
 
-/// 主触发照这个先后挑（同群聊内核的 `Conditions::primary`）。`probability` 是施工 I-88 删掉的抽样，旧判断里还有。
-const PRIMARY: [&str; 6] = [
+/// 主触发照这个先后挑（同群聊内核的 `Conditions::primary`；施工 I-281 补上漏了的戳了她 `poked`、概率触发 `sampled`）。
+/// `probability` 是施工 I-88 删掉的抽样，旧判断里还有，排最后。
+const PRIMARY: [&str; 8] = [
     "direct",
     "continuation",
     "followup",
     "after_speaking",
-    "probability",
     "moderation",
+    "poked",
+    "sampled",
+    "probability",
 ];
 
 /// 进站链只记下的那一种（`Why`）说成原因的编号，同判断里的（私聊的最近处理照它，施工 I-56）。
