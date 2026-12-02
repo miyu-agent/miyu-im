@@ -9,6 +9,7 @@ fn tag(number: i64) -> Tag {
         who: "小林".to_string(),
         text: "在吗".to_string(),
         facts: Vec::new(),
+        direct: false,
     }
 }
 

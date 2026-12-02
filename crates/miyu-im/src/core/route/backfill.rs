@@ -80,7 +80,7 @@ impl Route {
         let message = Message {
             id: platform.command_id(&posted.bot, posted.message_id, posted.time),
             number: posted.message_id,
-            acting: json!({"external": external, "role": applied::role(&applied, &external)}),
+            acting: self.acting(&external, Some(applied::role(&applied, &external))),
             fields: venue_fields,
             place: Place::group((platform, &venue), &applied, posted.bot.clone(), group),
             text,

@@ -123,7 +123,7 @@ impl Route {
             id: platform.command_id(&posted.bot, posted.message_id, posted.time),
             number: posted.message_id,
             text,
-            acting: json!({"external": external}),
+            acting: self.acting(&external, None),
             fields: fields(&posted, &[], flags, my_name.as_deref(), None),
             place: Place::private(
                 (platform, &venue),

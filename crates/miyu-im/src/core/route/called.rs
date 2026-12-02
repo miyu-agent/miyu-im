@@ -213,6 +213,7 @@ impl Route {
                 judged.as_ref(),
                 (self.rules.precheck(), self.rules.sampled()),
             ),
+            direct: decision.direct(standing),
             ..tag.clone()
         };
         match finale {
@@ -465,6 +466,7 @@ fn tag(heard: &Heard) -> Tag {
         who,
         text: Note::excerpt(&heard.text),
         facts: Vec::new(),
+        direct: false,
     }
 }
 

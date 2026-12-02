@@ -323,6 +323,10 @@ impl Route {
         if let Some(tail) = tail {
             params["tail"] = json!(tail);
         }
+        // 终端管理员、白名单成员直接叫她的（核心 SEC-9，施工 I-286）：关起来的群里这一轮照会话的级别跑。
+        if tag.direct {
+            params["direct"] = json!(true);
+        }
         let reply = self.core.call_as(&id, "session.respond", params).await?;
         let (venue, number) = (&tag.venue, tag.number);
         match reason(&reply) {

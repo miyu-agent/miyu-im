@@ -14,6 +14,7 @@ pub mod group;
 pub mod head;
 pub mod shipped;
 pub use shipped::*;
+pub mod booted;
 pub mod bot_api;
 pub mod hooked;
 pub mod judge;
@@ -41,7 +42,6 @@ use tokio::task::JoinHandle;
 
 use miyu_config::secret::Secret;
 use miyu_endpoint::Core;
-use miyu_endpoint::config::{Config, Environment};
 use miyu_endpoint::extensions::Timing;
 use miyu_im::package::Package;
 use miyu_im::serve::{Failure, Notice, Serve, run};
@@ -50,7 +50,6 @@ use miyu_kernel::id::SessionId;
 use miyu_session::Models;
 use miyu_session::testkit::Script;
 use miyu_store::log::read_events;
-use miyu_store::resources::ResourceRoot;
 use miyu_store::root::DataRoot;
 use miyu_tool::Catalog;
 
@@ -88,6 +87,8 @@ pub struct Home {
     pub root: DataRoot,
     core: Arc<Core>,
     running: JoinHandle<std::convert::Infallible>,
+    /// 起核心的参数：[`Home::restart_core`] 照它再起。
+    boot: booted::Boot,
 }
 
 /// 出厂的资源目录：钉住的核心的 `resources/` 加上这个仓库的 `im/`，拼成的临时目录（施工 S-6 中，[`assembled`]）。
@@ -214,41 +215,19 @@ impl Home {
             std::fs::create_dir_all(file.parent().expect("有上一级")).expect("建得了目录");
             std::fs::write(&file, secrets).expect("写得进");
         }
-        let shipped = shipped(&dir);
-        let dirs = miyu_ipc::Dirs {
-            runtime_dir: None,
-            ..miyu_ipc::Dirs::current()
+        let boot = booted::Boot {
+            models,
+            shipped: shipped(&dir),
+            extensions,
+            catalog,
         };
-        let opened = miyu_ipc::open(&root, &dirs).expect("起得来");
-        let shipped = ResourceRoot::at(shipped);
-        // 系统加装那一层（核心 SD-1）测试里没有。
-        let mut found = miyu_endpoint::packages::load(&shipped, &root, Vec::new());
-        let packaged = miyu_core::settings::Packaged::of(&mut found);
-        let config = Config::load(&root, None, packaged.all(), Environment::of(&[]));
-        let core = Arc::new(
-            Core::new(
-                root.clone(),
-                shipped,
-                models,
-                catalog,
-                None,
-                opened.token.clone(),
-            )
-            .with_config(config)
-            .with_packages(found)
-            .with_extension_timing(extensions.unwrap_or_default()),
-        );
-        if extensions.is_some() {
-            core.start_extensions();
-        }
-        // 定时照真的钟到点（施工 I-89：看一眼的定时要真的推 `schedule.fired`），同生产里核心起来时开。
-        core.start_schedules();
-        let running = tokio::spawn(miyu_endpoint::run(opened.listener, Arc::clone(&core)));
+        let (core, running) = booted::boot(&root, &boot);
         Home {
             dir,
             root,
             core,
             running,
+            boot,
         }
     }
 
@@ -256,6 +235,16 @@ impl Home {
     /// 停下全部会话（像核心重启过：下一次用到再照日志载入）。
     pub async fn stop_sessions(&self) {
         self.core.stop_sessions().await;
+    }
+
+    /// 像核心重启过：停下全部会话、关掉这个核心，照同样的参数在同一个数据根上再起一个（核心 CS-9 起停了会话的核心不再造会话）。
+    /// 桥要先停。
+    pub async fn restart_core(&mut self) {
+        self.core.stop_sessions().await;
+        self.running.abort();
+        let aborted = (&mut self.running).await;
+        assert!(aborted.is_err(), "停掉了");
+        (self.core, self.running) = booted::boot(&self.root, &self.boot);
     }
 
     pub async fn stop_extensions(&self) {
