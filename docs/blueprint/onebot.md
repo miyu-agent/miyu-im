@@ -1338,9 +1338,10 @@ O-36（2026-10-11；施工单 `O-36-群里的支线.md`「要拍板的」六条�
 2. **认参数**：号是不为 0 的整数（写成字的也认），或者合 `Id` 写法的字（I-79：别的平台的号是字、Telegram 的群号是负数；QQ 号写错了照 NapCat 的原话回），`text` 去掉首尾空白不空、不超过 4000 个字符；写错的工具答 `no-target`、方法拒 `bad_params`。发不发、发给谁由她（调的包）定，桥不挡：不是好友、不在群里的照 NapCat 的原话回。
 3. **发**：照对方那个场所套出来的规则过出站链（清理、去末尾句号；不引用、不 @，同私聊）、照它的 `split_chars` 拆好，一段一条经机器人号调 `send_group_msg`、`send_private_msg`：工具照叫她的那个会话收进的那个号，别的包写了 `bot` 照它，都没有的、没连着的照同一个平台连着的号里最小的那一个（I-70 上：只退回同一个平台的，不跨平台；平台照对方场所、会话，别的包调的照 `platform`，`extending.md`）；一个都没连着的工具答 `unreachable`、方法拒 `not_connected`。不走出站队列：一段段等 NapCat 回，有一段没成的停下（前面发成了的不撤），工具照「平台工具（一）」第 5 条那几句答，方法拒同样的原因。
 4. **记**：对方的场所会话找得到的（群照群消息的办法找，没有的造；终端管理员、白名单成员的私聊），都发成了以后经核心的 `session.note` 给它记一块 `reached` 事实（模板 `im/data/facts/reached.txt`，字段 `text`：她那句话的开头 30 个字符，给模型看的字，登记在 `docs/ledger.md`）。陌生人的私聊没有会话，不记。
-5. **答**：工具答 `sent`（`tool-results/sent.txt`）；方法回 `{"sent": <几段>}`。运行日志：成了一行 `INFO platform tool done tool=chat_send`、`INFO export send pieces=…`，没成的 `WARN platform tool failed tool=chat_send why=…`、`INFO export send failed why=…`。
+5. **发到她正在回的这个会话**（施工 I-283，2026-12-03 项目主人定）：群、私聊里调 `chat_send` 发到的正是这个会话的（终端里的不算）照回复办：第一段带上她这一轮用引用、@ 工具指定的那一条和那几个人（同「引用指定的一条」，用掉），后面几段不带；不记 `reached`（不是她先找的人）。别的照上面第 3 条。12-02 主群她先引用、再用这件工具发到本群，引用一条都没带上（上下文压缩的摘要把「引用以后用 `qq_send` 发」写成了惯例）。
+6. **答**：工具答 `sent`（`tool-results/sent.txt`）；方法回 `{"sent": <几段>}`。运行日志：成了一行 `INFO platform tool done tool=chat_send`、`INFO export send pieces=…`，没成的 `WARN platform tool failed tool=chat_send why=…`、`INFO export send failed why=…`。
 
-**守着它的**：`tests/outreach.rs`（真核心拉起真桥、假 NapCat、她照台词调 `chat_send`）：发到别的群（「大家晚上好。」发成「大家晚上好」、答 `sent`、那个群的会话记一块 `reached`），发给白名单成员（发私聊、记一块），发给陌生人（照发、不记），两个号都写的答 `no-target`；头经 `package.call` 调 `chat.send`：发到别的群、回 `{"sent": 1}`、去掉末尾句号，写错的拒 `bad_params`。`src/core/route/outreach/tests.rs`：参数的认法。
+**守着它的**：`tests/outreach.rs`（真核心拉起真桥、假 NapCat、她照台词调 `chat_send`）：发到别的群（「大家晚上好。」发成「大家晚上好」、答 `sent`、那个群的会话记一块 `reached`），发给白名单成员（发私聊、记一块），发给陌生人（照发、不记），两个号都写的答 `no-target`；`tests/outbound.rs` 先引用再发到本群的带引用、@ 发那一条的人、不记 `reached`（施工 I-283）；头经 `package.call` 调 `chat.send`：发到别的群、回 `{"sent": 1}`、去掉末尾句号，写错的拒 `bad_params`。`src/core/route/outreach/tests.rs`：参数的认法。
 
 **@ 指定的人**（O-55，2026-10-17 项目主人定，照旧版的 `qq_mention_users`：只认确切的 QQ 号、核对是群成员）：一件工具 `mention`（记下的一头在 `core/route/aims.rs`，施工 I-31 和「引用指定的一条」合成一份），照「提供者和不说话」那条路登记，读的一头交给跟核心的那一头答。不占编号的几段同「提供者和不说话」。
 

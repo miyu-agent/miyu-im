@@ -2,7 +2,7 @@
 //! 说（`support/speaking.rs`）。漏进正文的工具调用清掉；只有空白的、整条括号旁白的、整条是工具调用的不发；同一轮说两遍一样的
 //! 只发一次（她连着说的后一句引用）；隔了 4 条别人的话以后回，第一段带引用、后面几段不带；隔够了两条、隔够了时候，第一段引用连着 @（施工 I-137：@ 跟着引用走）；刚说完紧接着回，
 //! 两样都不带；她自己用 `qq_quote` 挑了的（施工 I-31）引用她挑的、不 @；她自己用 `qq_mention` @ 了人的（施工 I-45）只 @ 她挑的，
-//! 不自动引用、不自动 @。私聊（进程里的桥）不带，同一轮说两遍一样的也只发一次。
+//! 不自动引用、不自动 @；她挑了引用再用 `qq_send` 发到本群的（施工 I-283）照回复带上。私聊（进程里的桥）不带，同一轮说两遍一样的也只发一次。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -238,6 +238,37 @@ async fn a_quote_she_picks_replaces_the_automatic_quote_and_mentions_its_author(
         [quote, mention, words(" "), words("说的是这条")],
         "引用她挑的那一条，@ 发它的小林"
     );
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn sending_to_this_group_with_the_send_tool_keeps_the_quote_she_picked() {
+    // 施工 I-283（12-02 主群真机）：她先 `qq_quote` 挑了一条，再用主动发消息 `qq_send` 发到本群，引用全丢了。现在照回复办：
+    // 引用她挑的、@ 发它的小林，不给本群记 `reached`（不是她先找的人）。
+    let lines = Lines::new([
+        Line::uses("", "qq_quote", r#"{"msg":"555"}"#),
+        Line::uses("", "qq_send", r#"{"group":779,"text":"说的是这条"}"#),
+        Line::says("好"),
+    ]);
+    let (home, mut napcat, _) = started_by(Arc::new(lines), RULES, MEMBERS).await;
+    napcat.stock_message(
+        555,
+        json!({"message_type": "group", "group_id": PROMPT, "user_id": LIN, "message": []}),
+    );
+    admin_calls(&napcat, PROMPT, 41);
+    let quote = json!({"type": "reply", "data": {"id": "555"}});
+    let mention = json!({"type": "at", "data": {"qq": LIN.to_string()}});
+    assert_eq!(
+        napcat.group_message(PROMPT).await,
+        [quote, mention, words(" "), words("说的是这条")],
+        "发到本群的照回复带她挑的引用"
+    );
+    let events = until_count(&home, PROMPT, "turn.ended", 1).await;
+    let reached = of_kind(&events, "context.injected")
+        .into_iter()
+        .filter(|one| one["body"]["kind"] == "reached")
+        .count();
+    assert_eq!(reached, 0, "发到本群的不记她先找的人：{events:#?}");
     stopped(home).await;
 }
 
