@@ -17,7 +17,7 @@ use super::elsewhere::{Aimed, Asked};
 use super::outreach::Answer;
 use super::session::Peer;
 use crate::TARGET;
-use crate::chat::{Id, To};
+use crate::chat::{Id, Lead, To};
 use crate::core::Answerer;
 use crate::core::Gone;
 use crate::rules::Toolset;
@@ -241,12 +241,24 @@ impl Route {
                     }
                 });
             }
-            // 交给 im 当场做（施工 T-4）：主动发消息照对方场所的出站链发，发完照这一套的答的话答。
+            // 交给 im 当场做（施工 T-4）：主动发消息照对方场所的出站链发，发完照这一套的答的话答。发到她正在回的这个会话的照回复办
+            // （施工 I-283）：带上她这一轮用引用、@ 工具指定的，用掉。终端里的（`owner`）照旧。
             Planned::Host(Effect::Send { to, text }) => {
                 let answer = Answer::Tool(id, answers, answerer);
-                return self
-                    .reach((peer.platform, Some(peer.bot)), (to, text), answer)
-                    .await;
+                let sender = (peer.platform, Some(peer.bot));
+                if owner.is_none() && to == peer.to {
+                    let aim = turn
+                        .map(|turn| self.take_aim(&line, turn))
+                        .unwrap_or_default();
+                    let lead = Lead {
+                        reply: aim.quote,
+                        at: aim.quote_author,
+                        more: aim.users,
+                        answers: None,
+                    };
+                    return self.reach_here(sender, (to, text), lead, answer).await;
+                }
+                return self.reach(sender, (to, text), answer).await;
             }
             // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号。
             Planned::Host(Effect::Ranking { days, limit }) => {
