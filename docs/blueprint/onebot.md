@@ -27,7 +27,7 @@
 | `crates/miyu-im/src/serve.rs` | 起来：经核心亲手给的管道（标准输入输出，O-18）握手、开 NapCat 的监听（O-28 下起只开这一个；I-70 中上起收几个驱动 `Serve::drivers`，照先后一个一个起，一个一个 `Gate`，平台名重了的、一个都没有的握手以前就起不来），把几样接起来；推来的配置交给 `current.rs`，端口变了另起一个任务当场换（O-20，`running/rebind.rs`），开好的新监听换掉旧的；状态文件跟着写（O-18）；桥手里的状态（`running.rs`）造好以后交给后台页的方法、发 `package.methods`（O-28 上）；核心关了管道就停，跟核心的那一头崩了就退 |
 | `crates/miyu-im/src/dirs.rs`（I-121） | im 自己的状态目录、日志目录、配置目录：照核心拉起时给的 `MIYU_STATE_DIR`（过渡期间认旧名字 `MIYU_PACKAGE_STATE`）、`MIYU_LOG_DIR`、`MIYU_CONFIG_DIR`（I-122），只认绝对路径；没给的照核心的门面 `DataRoot::package_state`、`package_logs`、`extension_stderr`、`package_config` 算同一处。im 不再自己拼数据根里的子路径（核心设计 55） |
 | `crates/miyu-im/src/status_file.rs`（O-18） | 状态文件：im 的状态目录（`dirs.rs`，I-121）里的 `status.json`：起来时、NapCat 连上断开、问到是哪个实现、换了端口时（推送来的）照这一刻写；I-70 中上起每个驱动一格 `drivers.<平台>`，顶上照旧是第一个驱动的（「状态文件」） |
-| `crates/miyu-im/src/control.rs`（O-18） | `start`、`stop`、`restart`、`status`：照终端的样子连核心，调 `extension.enable`、`disable`、`restart`、`status`；`status` 再读状态文件；照回应说，`start`、`status` 末尾接设置在哪那一句（O-28 补） |
+| `crates/miyu-im/src/control.rs`（O-18） | `start`、`stop`、`restart`、`status`：照终端的样子连核心，调 `extension.start`、`stop`、`restart`、`status`（I-289 起，原来 `enable`、`disable`）；`status` 再读状态文件；照回应说，`start`、`status` 末尾接设置在哪那一句（O-28 补） |
 | `crates/miyu-im/src/web.rs`（O-28 补） | `web`：跑交进来的 `miyu`，参数 `web --package im`，标准输入输出照原样接着，退出码照它的；跑不了的说 `web/no-miyu`、退出码 1 |
 | `crates/miyu-im/src/logs.rs`（O-18） | `logs [-f]`：印运行日志，标准错误那一份有内容的先另起一段；`-f` 跟着看 |
 | `crates/miyu-im/src/import_records.rs`（I-127） | `records import <文件>`：读文件、交 `records/import.rs` 导，照系统的语言说导了几样、跳过几条，有不对的行说第几行 |
@@ -194,10 +194,10 @@
 
 | 命令 | 做什么 |
 |---|---|
-| `start` | 调 `extension.enable`：打开开关，核心拉起桥，以后核心每次起来都拉起它。说 `control/started`，再照回应说它这时的样子（同 `status` 的第一句），末尾接一句设置和状态在网页里（`status/page`，O-28 补） |
-| `stop` | 调 `extension.disable`：关开关，核心请桥退出、等它退出（`extensions.md`「怎么走」第 4 条）。说 `control/stopped` |
+| `start` | 调 `extension.start`（I-289，核心 EX-9）：抹掉叫停的记号、核心拉起桥；还没开过的（核心拒 `extension_off`，手动开启的包装好是关着的）改调 `extension.enable` 打开开关，以后核心每次起来都拉起它。说 `control/started`，再照回应说它这时的样子（同 `status` 的第一句），末尾接一句设置和状态在网页里（`status/page`，O-28 补） |
+| `stop` | 调 `extension.stop`（I-289，核心 EX-9，12-03 项目主人定「停止进程和禁用是两回事」）：只停进程，开关照旧开着，`miyu im` 这个命令还在；核心请桥退出、等它退出，这次核心运行里不再拉起，核心重启以后照开关拉起。停用包是 `miyu pkg disable im`。说 `control/stopped` |
 | `restart` | 调 `extension.restart`：核心请桥退出、重新拉起，连续失败从零数。说 `control/restarted`，再照回应说它这时的样子。关着的核心拒绝（`extension_off`） |
-| `status` | 调 `extension.status`，取 `onebot` 那一个说：关着、正在起来、在跑（进程号）、退避中（几秒后再拉起、连续失败几次）、停下了（原因，带标准错误的最后几行）。在跑的、状态文件的进程号和它对得上的，再说 NapCat 连没连上、哪个实现和版本、机器人的号、NapCat 那边的地址（「状态文件」）。末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（`status/page`，O-28 下起，O-28 补改成跟在末尾、关着停下的也说）。几个场所、出站队列积压几条随后面的步子 |
+| `status` | 调 `extension.status`，取 `onebot` 那一个说：关着、人叫停的（`stopped` 且 `reason` 是 `requested`，同关着说「未运行」，I-289）、正在起来、在跑（进程号）、退避中（几秒后再拉起、连续失败几次）、停下了（原因，带标准错误的最后几行）。在跑的、状态文件的进程号和它对得上的，再说 NapCat 连没连上、哪个实现和版本、机器人的号、NapCat 那边的地址（「状态文件」）。末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（`status/page`，O-28 下起，O-28 补改成跟在末尾、关着停下的也说）。几个场所、出站队列积压几条随后面的步子 |
 | `web`（O-28 补） | 打开网页软件里接入通讯平台 的后台页：跑 `miyu-im` 真实位置旁边的 `miyu`（Windows 上 `miyu.exe`；`miyu im …` 本来就是 `miyu` 转给旁边的 `miyu-im`，`packages.md`「怎么走」第 5 条），参数 `web --package im`（`package-pages.md`「终端」第 2 条），标准输入输出照原样接着，等它退出，输出、退出码照 `miyu web` 的。不带别的参数（多带的是用法不对） |
 | `logs [-f]` | 印运行日志（日志目录里的 `miyu-im.log`）；标准错误那一份（日志目录里核心记的 `stderr`）有内容的，先印它、再印运行日志，各带一行标题。`-f`：印完接着跟运行日志，每 `follow_millis` 看一次，文件变短了（换了一份）从头读，Ctrl+C 停 |
 | `venue show <场所>`（O-21） | 一个场所每一项的值和来处，像 `udevadm info`（18 第四节「看和改」）：场所编号写成 `qq:<机器人号>:group:<群号>`、`qq:<机器人号>:private:<号>`（I-81），不带机器人号的老写法也认（规则不看机器人号）。照系统的语言说；读的文件和桥一样，配置项那一层向核心要（O-41：核心没在跑就拉起，「场所规则和出厂数据」第 7、8 条） |

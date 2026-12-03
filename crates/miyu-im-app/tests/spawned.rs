@@ -1,7 +1,7 @@
 //! 真核心照开关拉起真的桥（施工 O-18，`onebot.md` 第一条「对外的样子」「怎么走」第 1、11 条，`extensions.md`）：测试程序里的
 //! 核心照出厂的清单拉起硬链接在测试程序旁边的 `miyu-im`，`start`、`stop`、`restart`、`status` 是真的程序。`start` 以后
 //! NapCat 连得进来、终端管理员的私聊照旧来回，`status` 说在跑、NapCat 连着；`stop` 以后桥自己退出、端口关了；桥被杀掉，核心拉起新的
-//! 一个，NapCat 重连得上；端口被占，核心停下，`status` 说是配置错、带出「端口被占」那一句；关着的不能 `restart`。核心改了桥的
+//! 一个，NapCat 重连得上；`stop` 只停进程、包照样开着，再 `start` 起得来（施工 I-289）；端口被占，核心停下，`status` 说是配置错、带出「端口被占」那一句；关着的不能 `restart`。核心改了桥的
 //! 配置（施工 O-20）：令牌、NapCat 的端口不重启当场换，令牌删了一律 401。`status` 在跑时说 NapCat 那边的地址（施工 O-28 下）；
 //! `start`、`status` 末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（施工 O-28 补），`restart` 不说。陌生人的
 //! 私聊（「施工时定的」第 49 条）：桥问 `venue.binding` 认出不是终端管理员，不问 `venue.session`、不接，主人名下没有它的会话；
@@ -187,7 +187,23 @@ async fn start_lets_the_core_run_the_bridge_and_stop_closes_it() {
         log.contains("core closed, stopping"),
         "标准输入读到头，桥自己停下，不是被杀的：{log}"
     );
+    // 停进程不是停用包（施工 I-289，核心 EX-9）：开关照旧开着（`miyu im` 这个命令还在），记成人叫停的。
+    let stopped = extension(&home.root).await;
+    assert_eq!(stopped["on"], true, "{stopped}");
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(stopped["reason"], "requested", "{stopped}");
     napcat.close().await;
+    // 再 `start`：叫停的记号抹掉，拉起一个新桥。旧桥是连着 NapCat 停的，状态文件停在「连着」：直接删掉，认新桥靠它重写。
+    std::fs::remove_file(status_file::path(&home.root)).expect("旧桥写过状态文件");
+    let again = ok(&home.root, &["start"]).await;
+    assert!(
+        again.starts_with(&format!("{}\n", zh(&Report::Started))),
+        "{again}"
+    );
+    bridge_up(&home.root, listen)
+        .await
+        .expect("同一个端口再绑得上");
+    ok(&home.root, &["stop"]).await;
     home.stop_extensions().await;
 }
 

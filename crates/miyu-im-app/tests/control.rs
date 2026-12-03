@@ -26,6 +26,9 @@ fn off_and_starting_say_one_line() {
     let off =
         json!({"package": "im", "start": "manual", "on": false, "state": "off", "failures": 0});
     assert_eq!(describe(&off, None), said(&[Report::Off]));
+    // 人叫停的（施工 I-289，核心 EX-9）：包开着，同没在跑。
+    let requested = json!({"package": "im", "on": true, "state": "stopped", "reason": "requested", "failures": 0, "stderr": ""});
+    assert_eq!(describe(&requested, None), said(&[Report::Off]));
     let starting =
         json!({"package": "im", "on": true, "state": "starting", "pid": 7, "failures": 0});
     assert_eq!(

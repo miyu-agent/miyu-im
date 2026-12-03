@@ -94,6 +94,9 @@ async fn ready(
     let entry = im_entry(&status).ok_or_else(|| vec![texts.report(&Report::Missing)])?;
     let started = if entry["on"] != true {
         Some(("extension.enable", Report::Started))
+    } else if entry["state"] == "stopped" && entry["reason"] == "requested" {
+        // 人叫停的（`miyu im stop`，施工 I-289）：再起，不算重启。
+        Some(("extension.start", Report::Started))
     } else if entry["state"] == "stopped" {
         Some(("extension.restart", Report::Restarted))
     } else {
