@@ -10,6 +10,15 @@ fn wanted(model: Option<&str>, persona: Option<&str>, preset: Option<&str>) -> W
         persona: persona.map(str::to_string),
         preset: preset.map(str::to_string),
         context: None,
+        sandbox: None,
+    }
+}
+
+/// 套了规则的场所会话：沙盒照出厂开着。
+fn ruled(model: Option<&str>, persona: Option<&str>, preset: Option<&str>) -> Wanted {
+    Wanted {
+        sandbox: Some(true),
+        ..wanted(model, persona, preset)
     }
 }
 
@@ -64,12 +73,12 @@ fn the_rules_give_the_three() {
     let set = applied("model = \"a/m\"\npersona = \"mio\"\npreset = \"chat\"\n");
     assert_eq!(
         Wanted::of(&set),
-        wanted(Some("a/m"), Some("mio"), Some("chat"))
+        ruled(Some("a/m"), Some("mio"), Some("chat"))
     );
     assert_eq!(
         Wanted::of(&applied("rate = \"0\"\n")),
-        Wanted::default(),
-        "没设的是空的"
+        ruled(None, None, None),
+        "没设的是空的，沙盒照出厂开着"
     );
 }
 
@@ -110,9 +119,33 @@ fn the_vision_model_goes_like_the_model_and_a_cleared_one_is_null() {
     // 施工 I-224（核心 VM-1）：看图的模型同对话模型：设了的第一次发，换了的发，清掉的交 `null`。
     let set = applied("vision = \"@vision\"\n");
     let now = Wanted::of(&set);
-    assert_eq!(sent(now.first()), json!({"vision": "@vision"}));
-    let none = wanted(None, None, None);
+    assert_eq!(
+        sent(now.first()),
+        json!({"vision": "@vision", "sandbox": true})
+    );
+    let none = ruled(None, None, None);
     assert_eq!(sent(now.since(&none)), json!({"vision": "@vision"}));
     assert_eq!(sent(none.since(&now)), json!({"vision": null}));
     assert_eq!(sent(now.since(&now)), Value::Null);
+}
+
+#[test]
+fn the_sandbox_is_always_sent_the_first_time_and_again_when_it_changes() {
+    // 施工 I-287（核心 SEC-10）：没写的是开着；第一次找到总发（桥停着时卡片改回去的也对上），变了的发，没变的不发。
+    let on = Wanted::of(&applied("rate = \"0\"\n"));
+    let off = Wanted::of(&applied("sandbox = false\n"));
+    assert_eq!(sent(on.first()), json!({"sandbox": true}));
+    assert_eq!(sent(off.first()), json!({"sandbox": false}));
+    assert_eq!(sent(off.since(&on)), json!({"sandbox": false}));
+    assert_eq!(
+        sent(on.since(&off)),
+        json!({"sandbox": true}),
+        "改回去的照开"
+    );
+    assert_eq!(sent(off.since(&off)), Value::Null, "没变的不发");
+    assert_eq!(
+        sent(wanted(None, None, None).first()),
+        Value::Null,
+        "终端管理员的私聊不套规则，不发"
+    );
 }

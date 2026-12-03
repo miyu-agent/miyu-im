@@ -92,6 +92,7 @@ impl Place {
                 for (key, value) in super::applied::opening(applied) {
                     opening[key] = json!(value);
                 }
+                opening["sandbox"] = json!(super::applied::sandbox(applied));
             }
             // 不是白名单成员：问以前认不出是不是终端管理员，都要「关于你」，核心照会话的属主挑（属主不是管理员的不带，
             // 陌生人的会话本来就不接）。白名单成员的会话关在沙盒里、群的不写（不写，不是写假；`onebot.md` 第 241 条）。
@@ -122,6 +123,8 @@ impl Place {
         for (key, value) in super::applied::opening(applied) {
             opening[key] = json!(value);
         }
+        // 关不关沙盒（施工 I-287，核心 SEC-10）：造会话时照卡片；找回的由 `pin_found` 照卡片对上。
+        opening["sandbox"] = json!(super::applied::sandbox(applied));
         // 群聊近况带多少条（施工 O-62）：核心只收群的，造会话时钉进快照。
         if let Some(recent) = super::applied::recent(applied) {
             opening["recent"] = json!(recent);

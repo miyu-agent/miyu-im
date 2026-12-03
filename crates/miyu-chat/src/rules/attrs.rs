@@ -66,6 +66,8 @@ pub(super) const ATTRS: &[(&str, Form)] = &[
     // 白名单成员的私聊忽略限流、忽略睡眠（施工 I-7 中三下一）：桥照它们管；没写的是忽略。
     ("ignore_rate", Form::Kind(Kind::Bool)),
     ("ignore_sleep", Form::Kind(Kind::Bool)),
+    // 关不关沙盒（施工 I-287，核心 SEC-10）：桥找到会话时照它报；没写的是关。
+    ("sandbox", Form::Kind(Kind::Bool)),
     // 时不时看一眼（im 设计 05、施工 I-89）：桥照它给名单里的群排定时；没写的是不看。
     ("glance", Form::Kind(Kind::Bool)),
     // 她没定下一次时多久看一眼，分钟（施工 I-114，项目主人 11-02）：没写的照桥的出厂（`glance_seconds`）。最多一周。

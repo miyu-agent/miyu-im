@@ -46,6 +46,8 @@ export const FIELDS = {
   persona: [
     { key: 'persona', control: 'persona', label: 'field/persona' },
     { key: 'preset', control: 'preset', label: 'field/preset', needs: 'presets' },
+    // 沙盒（施工 I-287，核心 SEC-10，2026-12-03 项目主人定）：没写的是开；关掉以后这个会话不管谁、怎么叫她，都只照预设的权限级别跑。
+    { key: 'rules.sandbox', control: 'switch', unset: true, label: 'field/sandbox', hint: 'field/sandbox-hint' },
     { key: 'extra_prompt', control: 'area', label: 'field/extra-prompt', hint: 'field/extra-prompt-hint', defaultsHint: 'field/extra-prompt-hint-defaults', wide: true },
     { group: 'field/models' },
     { key: 'model', control: 'model', label: 'field/model', use: 'chat' },
