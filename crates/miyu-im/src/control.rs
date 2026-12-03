@@ -4,8 +4,9 @@
 //! 1. 照终端的样子连核心：出示本机令牌，没在跑就拉起（「施工时定的」第 24 条：开关在核心那边，核心不在开不了也关不了），
 //!    用 `miyu_client::open::Core`（和网页软件同一个，「施工时定的」第 166 条）；握手以后照核心回的语言说。连不上：
 //!    `failure/core`，退出码 1。
-//! 2. `start`、`stop`、`restart` 调 `extension.enable`、`disable`、`restart`，`status` 调 `extension.status` 取 [`PACKAGE`]
-//!    那一个。核心拒绝的照核心的原话说（它已经照连接的语言说了），退出码 1。核心那边没有这个包：[`Report::Missing`]，退出码 1。
+//! 2. `start`、`stop`、`restart` 调 `extension.start`、`stop`、`restart`，`status` 调 `extension.status` 取 [`PACKAGE`]
+//!    那一个。停进程不是停用包（施工 I-289，核心 EX-9，2026-12-03 项目主人定）：`stop` 只停这一次，包、命令、开关照旧；
+//!    `start` 碰上还没开过的（核心拒 `extension_off`）改调 `extension.enable` 打开。核心拒绝的照核心的原话说（它已经照连接的语言说了），退出码 1。核心那边没有这个包：[`Report::Missing`]，退出码 1。
 //! 3. 照那一个说（[`describe`]）：`start`、`restart` 先说一句做了什么，再说它这时的样子；`stop` 只说关了；`status` 说它的样子，
 //!    在跑的、状态文件（`crate::status_file`）的进程号对得上的，再说 NapCat、NapCat 那边的地址（施工 O-28 下）。`start`、
 //!    `status` 末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（[`Report::Page`]，施工 O-28 补，「施工时定的」
@@ -144,12 +145,20 @@ pub async fn control(
     }
     let package = json!({"package": PACKAGE});
     let (method, params, done) = match which {
-        Control::Start => ("extension.enable", package, Some(Report::Started)),
-        Control::Stop => ("extension.disable", package, Some(Report::Stopped)),
+        Control::Start => ("extension.start", package, Some(Report::Started)),
+        Control::Stop => ("extension.stop", package, Some(Report::Stopped)),
         Control::Restart => ("extension.restart", package, Some(Report::Restarted)),
         Control::Status => ("extension.status", json!({}), None),
     };
-    let answered = match core.call(PACKAGE, method, params).await {
+    let mut answered = core.call(PACKAGE, method, params.clone()).await;
+    // 还没开过的（手动开启的包装好是关着的）：`start` 第一次打开它。
+    if which == Control::Start
+        && let Err(refused) = &answered
+        && refused.reason == "extension_off"
+    {
+        answered = core.call(PACKAGE, "extension.enable", params).await;
+    }
+    let answered = match answered {
         Ok(answered) => answered,
         Err(said) => {
             say(err, &said.to_string());
@@ -195,6 +204,8 @@ pub fn describe(entry: &Value, board: Option<&Value>) -> Vec<Line> {
             seconds: number("retry_in").div_ceil(1000),
             failures: number("failures"),
         },
+        // 人叫停的（`miyu im stop`，核心 EX-9）：包照样开着，同没在跑，`start` 再起。
+        "stopped" if entry["reason"] == "requested" => Report::Off,
         "stopped" => Report::Halted(halt(entry)),
         other => Report::Other(other.to_string()),
     })];
