@@ -11,6 +11,8 @@
 //!   记一行运行日志，会话照原来的。
 //! - 上下文上限（施工 I-189，`context`）另发一次，见 [`context`]。
 //! - 看图的模型（施工 I-224，核心 VM-1 的 `vision`）同模型：设了的第一次发，变了的发，清掉的交 `null` 回到跟着 `models.vision`。
+//! - 关不关沙盒（施工 I-287，核心 SEC-10 的 `sandbox`，2026-12-03 项目主人定）：卡片的 `sandbox`，没写的是开着（`true`）。套了规则的
+//!   场所会话（群、白名单成员和陌生人的私聊）第一次找到时总发一次（桥停着时卡片改回去的也对上），变了的发。
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -35,6 +37,9 @@ const RETRY: Duration = Duration::from_secs(10);
 /// 有回合在跑时最多发几次。
 const TRIES: u32 = 30;
 
+/// `session.configure` 里关不关沙盒那一格（核心 SEC-10）。
+const SANDBOX: &str = "sandbox";
+
 /// 规则设到一个场所上的三样：没设的是空的。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Wanted {
@@ -45,6 +50,8 @@ pub(super) struct Wanted {
     preset: Option<String>,
     /// 上下文上限（施工 I-189）：另发，不在 [`Wanted::first`]、[`Wanted::since`] 里。
     context: Option<u64>,
+    /// 关不关沙盒（施工 I-287）：套了规则的场所会话照卡片，没写的是关；终端管理员的私聊（不套规则）是空的、不发。
+    sandbox: Option<bool>,
 }
 
 impl Wanted {
@@ -56,6 +63,7 @@ impl Wanted {
             persona: applied::text_of(applied, "persona").map(str::to_string),
             preset: applied::text_of(applied, "preset").map(str::to_string),
             context: applied::context(applied),
+            sandbox: Some(applied::sandbox(applied)),
         }
     }
 
@@ -80,6 +88,9 @@ impl Wanted {
                 fields.insert(key.into(), json!(value));
             }
         }
+        if let Some(sandbox) = self.sandbox {
+            fields.insert(SANDBOX.into(), json!(sandbox));
+        }
         (!fields.is_empty()).then_some(fields)
     }
 
@@ -102,6 +113,9 @@ impl Wanted {
             if let Some(now) = now.as_ref().filter(|now| Some(*now) != was.as_ref()) {
                 fields.insert(key.into(), json!(now));
             }
+        }
+        if let Some(sandbox) = self.sandbox.filter(|now| Some(*now) != before.sandbox) {
+            fields.insert(SANDBOX.into(), json!(sandbox));
         }
         (!fields.is_empty()).then_some(fields)
     }

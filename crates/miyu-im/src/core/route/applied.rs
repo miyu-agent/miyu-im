@@ -74,6 +74,11 @@ pub(super) fn flag(applied: &Applied, key: &str) -> Option<bool> {
     }
 }
 
+/// 规则的 `sandbox`（施工 I-287，核心 SEC-10）：这个场所会话关不关沙盒，没写的、不是真假的是关。关掉的不管谁触发都只照权限级别跑。
+pub(super) fn sandbox(applied: &Applied) -> bool {
+    flag(applied, "sandbox").unwrap_or(true)
+}
+
 /// 规则的 `reaction`（施工 I-7 中三下二）：贴哪个表情，`off` 是不贴；没写的是空的（照桥的出厂）。
 pub(super) fn reaction(applied: &Applied) -> Option<&str> {
     text(applied, "reaction")
