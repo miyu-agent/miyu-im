@@ -415,8 +415,8 @@ fn recall_receipts_fall_back_to_the_default_and_take_names_with_a_slash() {
         assert_eq!(recall_receipts(&value, &defaults), defaults, "{value}");
     }
     assert_eq!(
-        recall_receipts(&json!(["/stop", " goal ", 3]), &defaults),
-        ["stop", "goal"]
+        recall_receipts(&json!(["/stop", " compact ", 3]), &defaults),
+        ["stop", "compact"]
     );
     assert!(
         recall_receipts(&json!([]), &defaults).is_empty(),
