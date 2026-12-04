@@ -120,7 +120,7 @@ const TOOLS: [Decl; 11] = [
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 41] = [
+const ANSWERS: [(&str, &[&str]); 42] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     ("activity", &["count", "days", "list"]),
@@ -148,6 +148,7 @@ const ANSWERS: [(&str, &[&str]); 41] = [
     ("chat-off", &[]),
     ("only-here", &[]),
     ("send-here", &[]),
+    ("quote-elsewhere", &[]),
     ("failed", &["detail"]),
     ("unanswered", &[]),
     ("unreachable", &[]),

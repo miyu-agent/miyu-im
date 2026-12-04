@@ -145,6 +145,8 @@ pub(super) struct Projection {
     own_sent: std::collections::BTreeSet<u64>,
     /// 她最近一次把一段交给 NapCat 时，收到的最后一条人话的序号（施工 I-64，`aimed.rs`）；没交过的是空的。
     handed: Option<u64>,
+    /// 她引用着回过的几条（施工 I-295，`claimed.rs`）：平台编号 → 哪条线、什么时候。
+    claimed: HashMap<String, (String, std::time::Instant)>,
     /// 她在这个群里刚说过的几句（施工 I-217，`nearby.rs`）：别的轮照它去重。
     nearby: nearby::Nearby,
     /// 她在主线每一轮最后说的一段：回合编号 → `message.assistant` 的序号，留最近 [`SPOKE_TURNS`] 轮。主线的回执照回合认它
@@ -466,6 +468,7 @@ fn add<'a>(to: &mut Vec<ExternalId>, more: impl IntoIterator<Item = &'a External
 }
 
 mod aimed;
+mod claimed;
 mod echo;
 mod glance;
 mod lanes;

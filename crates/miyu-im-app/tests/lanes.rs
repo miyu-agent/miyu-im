@@ -19,16 +19,16 @@ use crate::support::speaking::{Line, Lines};
 use crate::support::*;
 
 /// 群号。
-const GROUP: i64 = 3601;
+pub(crate) const GROUP: i64 = 3601;
 
 /// 群里的几个人。
-const A: i64 = 20011;
-const B: i64 = 20012;
+pub(crate) const A: i64 = 20011;
+pub(crate) const B: i64 = 20012;
 const C: i64 = 20013;
 const Z: i64 = 20019;
 
 /// 假 NapCat 认得的群成员。
-const MEMBERS: &[Member] = &[
+pub(crate) const MEMBERS: &[Member] = &[
     (BOT, "米尤", "miyu"),
     (A, "阿甲", "a"),
     (B, "阿乙", "b"),
@@ -37,7 +37,7 @@ const MEMBERS: &[Member] = &[
 ];
 
 /// 系统的场所规则：叫她才回（不过判官），总引用她回的那一条，限流照 `rate`；支线照出厂的 1 条。
-fn rules(rate: &str) -> String {
+pub(crate) fn rules(rate: &str) -> String {
     // 最多一条支线（出厂 I-16 起是三条）：「支线满了」那几步照一条写。顶替窗口 1 秒：再催的过了窗口才发，并进去而不是打断重来
     // （施工 I-21），这里看的是分派。
     format!(
@@ -51,7 +51,7 @@ fn venue() -> String {
 }
 
 /// `user` @ 她说第 `message` 条，后面再 @ 几个人（`more`）。
-fn calls(napcat: &Answering, user: i64, message: i64, text: &str, more: &[i64]) {
+pub(crate) fn calls(napcat: &Answering, user: i64, message: i64, text: &str, more: &[i64]) {
     let mut words = vec![at(BOT), plain(&format!(" {text}"))];
     words.extend(more.iter().map(|other| at(*other)));
     let (_, card, nickname) = MEMBERS
@@ -98,7 +98,7 @@ fn same_prefix(a: &Request, b: &Request) {
 }
 
 /// 等到她收到第 `n` 次主请求。
-async fn until_requests(lines: &Lines, n: usize) {
+pub(crate) async fn until_requests(lines: &Lines, n: usize) {
     within("她收到请求", async {
         while lines.requests().len() < n {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -108,7 +108,7 @@ async fn until_requests(lines: &Lines, n: usize) {
 }
 
 /// 等到这个群的支线合 `wanted`：交回那时的支线（编号和事件）。
-async fn until_lanes(
+pub(crate) async fn until_lanes(
     home: &Home,
     wanted: impl Fn(&[(String, Vec<Value>)]) -> bool,
 ) -> Vec<(String, Vec<Value>)> {
@@ -133,7 +133,7 @@ async fn until_main(home: &Home, kind: &str, n: usize) -> Vec<Value> {
 }
 
 /// 她发进群里的下一句：（引用的平台编号，字）。没引用的是空的。
-async fn next_said(napcat: &mut Answering) -> (Option<String>, String) {
+pub(crate) async fn next_said(napcat: &mut Answering) -> (Option<String>, String) {
     let message = napcat.group_message(GROUP).await;
     let quoted = message
         .iter()

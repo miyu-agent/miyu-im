@@ -378,10 +378,20 @@ impl Route {
                 aimed = Some(kept);
             } else if aim.quote.is_some() || !aim.users.is_empty() {
                 lead.reply = aim.quote;
-                lead.at = aim.quote_author;
+                // 她自己 @ 了人的，引用只引用、不再顺带 @ 发那一条的人（施工 I-296，12-04 项目主人：Black Cat 叫她 @ Shorin，发出去
+                // 成了「@Black Cat @Shorin」）；只引用、没 @ 人的照 QQ 客户端顺带 @（施工 I-258）。
+                lead.at = aim.quote_author.filter(|_| aim.users.is_empty());
                 aimed = None;
             }
             lead.more = aim.users;
+            // 最后一道保险（施工 I-295，`projection/claimed.rs`）：这一句引用的那一条，别的线不久前已经引用着回过的不发；发的记下。
+            if let (Some(msg), Some(group)) = (lead.reply.clone(), self.groups.get_mut(session)) {
+                if group.answered_elsewhere(line, &msg) {
+                    tracing::warn!(target: TARGET, session, line, msg, "reply dropped why=answered_elsewhere");
+                    return Ok(());
+                }
+                group.claim(line, &msg);
+            }
         }
         // 长文画成图（施工 O-59 上，`long`）：画成了的一页一段入队；不是长文、画不成的照拆段。
         if self.say_long(session, (&passed, &what), &mut lead).await? {
