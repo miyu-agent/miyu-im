@@ -17,7 +17,7 @@ use super::elsewhere::{Aimed, Asked};
 use super::outreach::Answer;
 use super::session::Peer;
 use crate::TARGET;
-use crate::chat::{Id, Lead, To};
+use crate::chat::{Id, To};
 use crate::core::Answerer;
 use crate::core::Gone;
 use crate::rules::Toolset;
@@ -241,24 +241,19 @@ impl Route {
                     }
                 });
             }
-            // 交给 im 当场做（施工 T-4）：主动发消息照对方场所的出站链发，发完照这一套的答的话答。发到她正在回的这个会话的照回复办
-            // （施工 I-283）：带上她这一轮用引用、@ 工具指定的，用掉。终端里的（`owner`）照旧。
+            // 交给 im 当场做（施工 T-4）：主动发消息照对方场所的出站链发，发完照这一套的答的话答。发到她正在回的这个会话的不发，答
+            // `send-here` 叫她直接回（施工 I-293，2026-12-04 项目主人定；撤掉 I-283 照回复办的那一手）：12-02 起主群她每轮都引用、再用
+            // 它发到本群、再不回复，正文、出处拆成两条，主线支线各回一次。回放 30 个点各 3 次，答这一句 90 次里 89 次改写成正常回复。
+            // 终端里的（`owner`）照旧。
+            Planned::Host(Effect::Send { to, .. }) if owner.is_none() && to == peer.to => {
+                tracing::info!(target: TARGET, tool = "chat_send", "send here refused");
+                answerer.answer(&id, answers.say("send-here", &[], true));
+            }
             Planned::Host(Effect::Send { to, text }) => {
                 let answer = Answer::Tool(id, answers, answerer);
-                let sender = (peer.platform, Some(peer.bot));
-                if owner.is_none() && to == peer.to {
-                    let aim = turn
-                        .map(|turn| self.take_aim(&line, turn))
-                        .unwrap_or_default();
-                    let lead = Lead {
-                        reply: aim.quote,
-                        at: aim.quote_author,
-                        more: aim.users,
-                        answers: None,
-                    };
-                    return self.reach_here(sender, (to, text), lead, answer).await;
-                }
-                return self.reach(sender, (to, text), answer).await;
+                return self
+                    .reach((peer.platform, Some(peer.bot)), (to, text), answer)
+                    .await;
             }
             // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号。
             Planned::Host(Effect::Ranking { days, limit }) => {

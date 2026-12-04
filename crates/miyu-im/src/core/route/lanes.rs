@@ -32,7 +32,7 @@ use crate::TARGET;
 use crate::core::{Gone, reason};
 
 /// 「你只回这几条」那一块事实的 `kind`（「群里怎么叫她」第 7 条「事实」，施工 I-21 改字）。
-pub(super) const ANOTHER_LINE: &str = "another-line";
+const ANOTHER_LINE: &str = "another-line";
 
 /// 拒绝码：支线封存了（`session/fork.md`「封存」）。
 const SEALED: &str = "session_sealed";
@@ -320,9 +320,6 @@ impl Route {
             params["facts"] = json!(facts);
         }
         // 群里每一轮请求的最末尾接一句（施工 I-172，核心 RT-1 的 `tail`）：别照历史里的话、包括她自己的长回复学说话。不进历史。
-        // 「你只回这几条」那一块（施工 I-21）也照原字接在最后（施工 I-290）：只在开头说一次，引用、发送、不回复分几步走时
-        // 第二步起她就去回别的线的消息；12-04 回放主群 20 个出过错的点各 5 次，引用错的从 67% 降到 13%，对照的 10 个点照常回。
-        let tail = super::turn_texts::with_own_line(tail, &facts);
         if let Some(tail) = tail {
             params["tail"] = json!(tail);
         }
