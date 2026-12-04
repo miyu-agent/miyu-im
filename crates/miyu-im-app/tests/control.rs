@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use miyu_im::control::{Halt, Line, Report, describe};
+use miyu_im::control::{Control, Halt, Line, Report, describe, fallback};
 
 /// 在跑的那一项：进程号 `pid`。
 fn running(pid: u64) -> Value {
@@ -147,4 +147,24 @@ fn an_unknown_state_is_said_as_it_is() {
         describe(&odd, None),
         said(&[Report::Other("dreaming".to_string())])
     );
+}
+
+#[test]
+fn start_and_stop_fall_back_to_the_switch_on_an_older_core() {
+    // 施工 I-291：rc.10 和更早的核心不认 `extension.start`、`stop`，照原来的开关办；还没开过的 `start` 打开它。
+    assert_eq!(
+        fallback(Control::Start, "unknown_method"),
+        Some("extension.enable")
+    );
+    assert_eq!(
+        fallback(Control::Stop, "unknown_method"),
+        Some("extension.disable")
+    );
+    assert_eq!(
+        fallback(Control::Start, "extension_off"),
+        Some("extension.enable")
+    );
+    assert_eq!(fallback(Control::Stop, "extension_off"), None);
+    assert_eq!(fallback(Control::Restart, "unknown_method"), None);
+    assert_eq!(fallback(Control::Start, "needs_approval"), None);
 }

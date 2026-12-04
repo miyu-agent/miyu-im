@@ -6,7 +6,8 @@
 //!    `failure/core`，退出码 1。
 //! 2. `start`、`stop`、`restart` 调 `extension.start`、`stop`、`restart`，`status` 调 `extension.status` 取 [`PACKAGE`]
 //!    那一个。停进程不是停用包（施工 I-289，核心 EX-9，2026-12-03 项目主人定）：`stop` 只停这一次，包、命令、开关照旧；
-//!    `start` 碰上还没开过的（核心拒 `extension_off`）改调 `extension.enable` 打开。核心拒绝的照核心的原话说（它已经照连接的语言说了），退出码 1。核心那边没有这个包：[`Report::Missing`]，退出码 1。
+//!    `start` 碰上还没开过的（核心拒 `extension_off`）改调 `extension.enable` 打开；不认识这两个方法的旧核心（rc.10 和更早的，
+//!    `unknown_method`）照原来的 `extension.enable`、`disable` 办（施工 I-291，[`fallback`]）。核心拒绝的照核心的原话说（它已经照连接的语言说了），退出码 1。核心那边没有这个包：[`Report::Missing`]，退出码 1。
 //! 3. 照那一个说（[`describe`]）：`start`、`restart` 先说一句做了什么，再说它这时的样子；`stop` 只说关了；`status` 说它的样子，
 //!    在跑的、状态文件（`crate::status_file`）的进程号对得上的，再说 NapCat、NapCat 那边的地址（施工 O-28 下）。`start`、
 //!    `status` 末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（[`Report::Page`]，施工 O-28 补，「施工时定的」
@@ -151,12 +152,10 @@ pub async fn control(
         Control::Status => ("extension.status", json!({}), None),
     };
     let mut answered = core.call(PACKAGE, method, params.clone()).await;
-    // 还没开过的（手动开启的包装好是关着的）：`start` 第一次打开它。
-    if which == Control::Start
-        && let Err(refused) = &answered
-        && refused.reason == "extension_off"
+    if let Err(refused) = &answered
+        && let Some(instead) = fallback(which, &refused.reason)
     {
-        answered = core.call(PACKAGE, "extension.enable", params).await;
+        answered = core.call(PACKAGE, instead, params).await;
     }
     let answered = match answered {
         Ok(answered) => answered,
@@ -190,6 +189,16 @@ pub async fn control(
         }
     }
     0
+}
+
+/// `which` 调的方法被核心以 `reason` 拒了，改调哪一个：`start` 碰上还没开过的（`extension_off`，手动开启的包装好是关着的）打开它；
+/// `start`、`stop` 碰上不认识这两个方法的核心（`unknown_method`，rc.10 和更早的，施工 I-291）照原来的开关办。别的不改调。
+pub fn fallback(which: Control, reason: &str) -> Option<&'static str> {
+    match (which, reason) {
+        (Control::Start, "extension_off" | "unknown_method") => Some("extension.enable"),
+        (Control::Stop, "unknown_method") => Some("extension.disable"),
+        _ => None,
+    }
 }
 
 /// `extension.status` 里桥的那一个 `entry` 说成几行；`board` 是读到的状态文件，只在桥在跑、进程号对得上时用。
