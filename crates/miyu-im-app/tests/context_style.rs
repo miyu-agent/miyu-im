@@ -1,6 +1,5 @@
 //! 每一轮末尾的那一句（施工 I-172，核心 RT-1 的 `tail`）：真核心照开关拉起真的桥，假 NapCat 发群消息，她照台词说。群里开的每一轮，
-//! 请求带着 `<context-style-note>`（核心放在请求的 `tail`，发出去时接在最末尾），后面接着这一轮的 `<another-line>`（施工
-//! I-290）；尾巴不进历史：两轮的消息里都没有它。
+//! 请求带着 `<context-style-note>`（核心放在请求的 `tail`，发出去时接在最末尾）；它不进历史：两轮的消息里都没有它。
 
 use std::sync::Arc;
 
@@ -59,20 +58,6 @@ async fn every_group_turn_ends_with_the_note_and_it_stays_out_of_history() {
         // 核心把它放在请求的 `tail`，各家接口发出去时才接在最末尾（核心 RT-1）。
         let tail = request.tail.as_deref().unwrap_or_default();
         assert!(tail.starts_with(TAIL), "这一轮带尾巴：{tail:?}");
-        // 「你只回这几条」也接在尾巴最后（施工 I-290）：照这一轮回的那一条。
-        let own = format!(
-            "<another-line>You are replying to msg={} only.",
-            1 + requests
-                .iter()
-                .position(|one| std::ptr::eq(one, request))
-                .expect("在")
-        );
-        assert!(
-            tail.contains("</context-style-note><another-line>")
-                && tail.contains(&own)
-                && tail.ends_with("</another-line>"),
-            "尾巴最后是这一轮的那一句：{tail:?}"
-        );
         let all = messages(request);
         assert!(
             all.iter().all(|one| !one.contains(TAIL)),

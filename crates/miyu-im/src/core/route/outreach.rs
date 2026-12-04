@@ -9,8 +9,6 @@
 //! - 对方那个场所的会话找得到的（群；终端管理员、白名单成员的私聊），发成了以后经核心的 `session.note` 给它记一块 `reached`
 //!   事实（模板 `facts/reached.txt`，给模型看的字，登记在 `docs/ledger.md`）：对方回了，她知道是自己先找的人。陌生人的私聊没有
 //!   会话，不记。
-//! - 发到她正在回的这个会话的（施工 I-283，2026-12-03 项目主人定）：照回复办，第一段带上她这一轮用引用、@ 工具指定的那一条和那几个人
-//!   （[`Route::reach_here`]），不记 `reached`（不是她先找的人）。12-02 她在主群里先调引用、再调这件工具发到本群，引用全丢了。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,8 +43,6 @@ struct Job {
     to: To,
     /// 拆好的几段：拆成几条的照它发；转成图画不成的也照它（施工 O-59 下）。
     pieces: Vec<String>,
-    /// 第一段前面带的引用、@（施工 I-283：发到她正在回的这个会话的照她指定的；别的不带）。
-    lead: Lead,
     /// 长文怎么发（施工 O-59 下，`long`）。
     long: Long,
     /// 对方的场所会话：发成了记 `reached`；没有的不记。
@@ -145,34 +141,8 @@ impl Route {
     /// 平台连着的号里最小的那一个（不跨平台，施工 I-70 上）；这个平台没有号连着的答 `unreachable`、拒 `not_connected`。
     pub(super) async fn reach(
         &mut self,
-        sender: (Platform, Option<Id>),
-        request: (To, String),
-        answer: Answer,
-    ) -> Result<(), Gone> {
-        self.reach_led(sender, request, None, answer).await
-    }
-
-    /// 发到她正在回的这个会话（施工 I-283，模块的说明）：同 [`Route::reach`]，第一段带 `lead`，不记 `reached`。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Route::reach`]。
-    pub(super) async fn reach_here(
-        &mut self,
-        sender: (Platform, Option<Id>),
-        request: (To, String),
-        lead: Lead,
-        answer: Answer,
-    ) -> Result<(), Gone> {
-        self.reach_led(sender, request, Some(lead), answer).await
-    }
-
-    /// [`Route::reach`]、[`Route::reach_here`] 共用：`here` 是发到她正在回的这个会话时第一段带的引用、@。
-    async fn reach_led(
-        &mut self,
         (platform, bot): (Platform, Option<Id>),
         (to, text): (To, String),
-        here: Option<Lead>,
         answer: Answer,
     ) -> Result<(), Gone> {
         let bot = self.platforms.sender(platform, bot);
@@ -209,18 +179,13 @@ impl Route {
             true => passed.pieces,
             false => split(&passed.text, applied.params.split_chars),
         };
-        let session = match here {
-            Some(_) => None,
-            None => {
-                self.target_session((platform, &target), to.clone(), bot.clone())
-                    .await?
-            }
-        };
+        let session = self
+            .target_session((platform, &target), to.clone(), bot.clone())
+            .await?;
         let job = Job {
             bot,
             to,
             pieces,
-            lead: here.unwrap_or_default(),
             long,
             session,
             bots: self.platforms.bots(platform),
@@ -277,9 +242,7 @@ async fn send(job: &Job) -> Result<usize, Undone> {
     let Some(link) = job.bots.get(&job.bot) else {
         return Err(("unreachable", None));
     };
-    // 只有第一条带引用、@（同她回复时拆的几段）。
-    let plain = Lead::default();
-    let lead_of = |index: usize| if index == 0 { &job.lead } else { &plain };
+    let lead = Lead::default();
     let drawn = match &job.long {
         Long::Image(venue, text) => draw(&job.caller, venue, text, WAIT).await,
         Long::Split | Long::Forward(..) => None,
@@ -292,19 +255,17 @@ async fn send(job: &Job) -> Result<usize, Undone> {
         }],
         (Long::Image(..), Some(drawn)) => drawn
             .iter()
-            .enumerate()
-            .map(|(index, page)| Outgoing::Picture {
+            .map(|page| Outgoing::Picture {
                 file: &page.file,
-                lead: lead_of(index),
+                lead: &lead,
             })
             .collect(),
         (Long::Split | Long::Image(..), _) => job
             .pieces
             .iter()
-            .enumerate()
-            .map(|(index, piece)| Outgoing::Text {
+            .map(|piece| Outgoing::Text {
                 text: piece,
-                lead: lead_of(index),
+                lead: &lead,
             })
             .collect(),
     };
