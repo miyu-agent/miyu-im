@@ -54,6 +54,13 @@ impl Route {
         aim.quote_author = author.map(|author| author.to_string());
     }
 
+    /// 线 `line` 要引用的平台编号是 `msg` 的那一条是不是别的线的（施工 I-295）：照它所在的群的投影；不是群的线不管。
+    pub(super) fn quoted_elsewhere(&self, line: &str, msg: &str) -> bool {
+        self.groups
+            .get(&self.main_of(line))
+            .is_some_and(|group| group.quoted_elsewhere(line, msg))
+    }
+
     /// 线 `line` 第 `turn` 轮的那一份：记的是别的一轮的换成空的。
     fn aim(&mut self, line: String, turn: u64) -> &mut Aim {
         let aim = self.aims.0.entry(line).or_default();

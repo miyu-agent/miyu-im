@@ -382,6 +382,14 @@ impl Route {
                 aimed = None;
             }
             lead.more = aim.users;
+            // 最后一道保险（施工 I-295，`projection/claimed.rs`）：这一句引用的那一条，别的线不久前已经引用着回过的不发；发的记下。
+            if let (Some(msg), Some(group)) = (lead.reply.clone(), self.groups.get_mut(session)) {
+                if group.answered_elsewhere(line, &msg) {
+                    tracing::warn!(target: TARGET, session, line, msg, "reply dropped why=answered_elsewhere");
+                    return Ok(());
+                }
+                group.claim(line, &msg);
+            }
         }
         // 长文画成图（施工 O-59 上，`long`）：画成了的一页一段入队；不是长文、画不成的照拆段。
         if self.say_long(session, (&passed, &what), &mut lead).await? {

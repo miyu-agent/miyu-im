@@ -57,6 +57,7 @@ mod ids;
 mod impostor;
 mod judged;
 mod judged_persona;
+mod lane_quotes;
 mod lanes;
 mod lanes_same_words;
 mod lanes_waiting;

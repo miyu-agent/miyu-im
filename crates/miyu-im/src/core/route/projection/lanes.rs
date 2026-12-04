@@ -249,6 +249,23 @@ impl Projection {
             .find_map(|lane| silent(&lane.track).map(|msgs| (lane.session.clone(), msgs)))
     }
 
+    /// 主线序号是 `seq` 的这一条是不是分给了 `line` 以外的线（施工 I-295）：别的线（主线或者支线）在跑的一轮在回它，或者分派给了
+    /// 还没开轮的支线。
+    pub(in crate::core::route) fn assigned_elsewhere(&self, line: &str, seq: u64) -> bool {
+        let running = |track: &Track| {
+            track
+                .running
+                .as_ref()
+                .is_some_and(|running| running.msgs.contains(&seq))
+        };
+        (self.session != line && running(&self.main))
+            || self
+                .lanes
+                .iter()
+                .filter(|lane| lane.session != line)
+                .any(|lane| running(&lane.track) || (!lane.started && lane.asked.contains(&seq)))
+    }
+
     /// 正在跑的支线的子会话编号，照分叉的先后。
     pub(in crate::core::route) fn lanes(&self) -> Vec<String> {
         self.lanes.iter().map(|lane| lane.session.clone()).collect()

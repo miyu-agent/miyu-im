@@ -21,7 +21,7 @@ use crate::chat::{Id, To};
 use crate::core::Answerer;
 use crate::core::Gone;
 use crate::rules::Toolset;
-use crate::toolset::{Blobs, Call, Done, Effect, NAME, Origin, Planned, Quote, clean};
+use crate::toolset::{Answers, Blobs, Call, Done, Effect, NAME, Origin, Planned, Quote, clean};
 
 impl Route {
     /// 核心转来的一次驱动的工具的调用（`pushed` 是 `tool.call`），那一套是平台 `platform` 的驱动交的 `set`、答的话是 `answers`。
@@ -232,6 +232,7 @@ impl Route {
                     Finished {
                         id,
                         answerer,
+                        answers,
                         venue,
                         tool,
                         line,
@@ -339,6 +340,7 @@ impl Route {
         let Finished {
             id,
             answerer,
+            answers,
             venue,
             tool,
             line,
@@ -346,14 +348,20 @@ impl Route {
             done,
             label,
         } = finished;
+        let mut answer = done.answer;
         match (done.effect, turn) {
             (Some(Effect::Mention(users)), Some(turn)) => self.mention(line, turn, &users),
+            // 分给别的线的、别的线回过的不记，答一句叫她回自己那几条（施工 I-295，`projection/claimed.rs`）。
+            (Some(Effect::Quote { msg, .. }), Some(_)) if self.quoted_elsewhere(&line, &msg) => {
+                tracing::info!(target: TARGET, venue, line, msg, "quote refused elsewhere");
+                answer = answers.say("quote-elsewhere", &[], true);
+            }
             (Some(Effect::Quote { msg, author }), Some(turn)) => {
                 self.quote(line, turn, msg, author)
             }
             _ => {}
         }
-        let answer = labelled(done.answer, label.as_deref());
+        let answer = labelled(answer, label.as_deref());
         logged(&venue, &tool, &answer);
         answerer.answer(&id, answer);
     }
@@ -363,6 +371,8 @@ impl Route {
 pub(crate) struct Finished {
     id: Value,
     answerer: Answerer,
+    /// 这一套的答的话（施工 I-295：拒引用别的线的那一句）。
+    answers: Arc<Answers>,
     venue: String,
     tool: String,
     line: String,
