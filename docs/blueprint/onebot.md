@@ -195,7 +195,7 @@
 | 命令 | 做什么 |
 |---|---|
 | `start` | 调 `extension.start`（I-289，核心 EX-9）：抹掉叫停的记号、核心拉起桥；还没开过的（核心拒 `extension_off`，手动开启的包装好是关着的）改调 `extension.enable` 打开开关，以后核心每次起来都拉起它。说 `control/started`，再照回应说它这时的样子（同 `status` 的第一句），末尾接一句设置和状态在网页里（`status/page`，O-28 补） |
-| `stop` | 调 `extension.stop`（I-289，核心 EX-9，12-03 项目主人定「停止进程和禁用是两回事」）：只停进程，开关照旧开着，`miyu im` 这个命令还在；核心请桥退出、等它退出，这次核心运行里不再拉起，核心重启以后照开关拉起。停用包是 `miyu pkg disable im`。说 `control/stopped` |
+| `stop` | 调 `extension.stop`（I-289，核心 EX-9，12-03 项目主人定「停止进程和禁用是两回事」）：只停进程，开关照旧开着，`miyu im` 这个命令还在；核心请桥退出、等它退出，这次核心运行里不再拉起，核心重启以后照开关拉起。停用包是 `miyu pkg disable im`。不认 `extension.stop` 的旧核心（`unknown_method`，rc.10 和更早）照原来的 `extension.disable` 办，`start` 同样回到 `extension.enable`（I-291）。说 `control/stopped` |
 | `restart` | 调 `extension.restart`：核心请桥退出、重新拉起，连续失败从零数。说 `control/restarted`，再照回应说它这时的样子。关着的核心拒绝（`extension_off`） |
 | `status` | 调 `extension.status`，取 `onebot` 那一个说：关着、人叫停的（`stopped` 且 `reason` 是 `requested`，同关着说「未运行」，I-289）、正在起来、在跑（进程号）、退避中（几秒后再拉起、连续失败几次）、停下了（原因，带标准错误的最后几行）。在跑的、状态文件的进程号和它对得上的，再说 NapCat 连没连上、哪个实现和版本、机器人的号、NapCat 那边的地址（「状态文件」）。末尾一律接一句设置和状态在网页里、用 `miyu im web` 打开（`status/page`，O-28 下起，O-28 补改成跟在末尾、关着停下的也说）。几个场所、出站队列积压几条随后面的步子 |
 | `web`（O-28 补） | 打开网页软件里接入通讯平台 的后台页：跑 `miyu-im` 真实位置旁边的 `miyu`（Windows 上 `miyu.exe`；`miyu im …` 本来就是 `miyu` 转给旁边的 `miyu-im`，`packages.md`「怎么走」第 5 条），参数 `web --package im`（`package-pages.md`「终端」第 2 条），标准输入输出照原样接着，等它退出，输出、退出码照 `miyu web` 的。不带别的参数（多带的是用法不对） |
