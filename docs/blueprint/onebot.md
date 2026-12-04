@@ -1355,7 +1355,7 @@ O-36（2026-10-11；施工单 `O-36-群里的支线.md`「要拍板的」六条�
 
 **守着它的**：`tests/mention.rs`（真核心拉起真桥、假 NapCat、她照台词说）：她 `mention` 小明、小杰（小明写了两次），下一句话前面 @ 这两个、各一次，答 `mentioned`（「小明, 小杰」）；下一轮不带；`mention` 了又不说话（`skip_reply`）的下一轮也不带；有一个号不在群里的整次不记、答 `not-members`。`tests/frames.rs`：引用、出站链的 @、她指定的几个，重的只写一次。`tests/outbound.rs`：本该自动引用的情形，她 @ 了小林的只 @ 小林、不引用（I-45）。驱动的 `tools/mention/tests.rs`：参数的认法。
 
-**引用指定的一条**（I-31，2026-10-23 项目主人定：以后的 loop 里她要自己决定指向谁；她挑的算，这一句不再自动引用、自动 @）：一件工具 `qq_quote`（驱动的 `tools/quote.rs`，记下的一头同 @ 指定的人，`core/route/aims.rs`），照「提供者和不说话」那条路登记。不占编号的几段同「提供者和不说话」。
+**引用指定的一条**（I-31，2026-10-23 项目主人定：以后的 loop 里她要自己决定指向谁；她挑的算，这一句不再自动引用、自动 @）：一件工具 `qq_quote`（驱动的 `tools/quote.rs`，记下的一头同 @ 指定的人，`core/route/aims.rs`），照「提供者和不说话」那条路登记。不占编号的几段同「提供者和不说话」。 她同一轮又用 `qq_mention` @ 了人的，引用只引用、不再顺带 @ 发那一条的人，只 @ 她挑的（施工 I-296，2026-12-04 项目主人：Black Cat 叫她 @ Shorin，发出去成了「@Black Cat @Shorin」）；`tests/outbound.rs` 守着。
 
 **一条消息归哪条线**（施工 I-295，2026-12-04 项目主人定，`core/route/projection/claimed.rs`）：主线忙时分出支线，两边都看得到对方分到的消息，模型有时不守 `<another-line>`。两道代码兜底：① `qq_quote` 要引用的那一条分给了别的线（别的线在跑的一轮在回它、分派给了还没开轮的支线）或者别的线 10 分钟内引用着回过的，不记，答 `quote-elsewhere`（`tool-results/quote-elsewhere.txt`），运行日志 `INFO quote refused elsewhere`；② 她要发的那一句引用的那一条，别的线 10 分钟内已经引用着回过的不发，记 `WARN reply dropped why=answered_elsewhere`；发了的记下是哪条线回的。12-04 17:51 主线回了分给支线的「你有Windows版吗」，两边各回一次。守着它的：`projection/claimed/tests.rs`（分给别的线的、别的线在回的、别的线回过的），`tests/lanes.rs` 支线引用主线在回的那一条被拒、接着照常回自己那条。
 

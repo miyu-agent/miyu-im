@@ -35,6 +35,9 @@ const RULES: &str = "[[rule]]\nmatch = { kind = \"group\" }\n\n\
 /// 假 NapCat 认得的群成员：她自己，她 `qq_mention` 的小林（施工 I-45）。
 const MEMBERS: &[Member] = &[(BOT, "米尤", "miyu"), (LIN, "小林", "lin")];
 
+/// 她 @ 小林（施工 I-296）。
+const LIN_MENTION: &str = r#"{"users":[20002]}"#;
+
 /// 群号是 `group` 的场所编号。
 fn venue(group: i64) -> String {
     format!("qq:30003:group:{group}")
@@ -283,6 +286,31 @@ async fn sending_to_this_group_with_the_send_tool_is_refused_and_she_replies() {
             .await
             .is_err(),
         "本群只收到她回的那一条"
+    );
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn a_quote_with_her_own_mention_does_not_also_mention_its_author() {
+    // 施工 I-296（12-04 主群：Black Cat 叫她 @ Shorin，她引用 Black Cat 那一条、@ 了 Shorin，发出去成了「@Black Cat @Shorin」）：
+    // 她自己 @ 了人的，引用只引用，只 @ 她挑的人。
+    let lines = Lines::new([
+        Line::uses("", "qq_quote", r#"{"msg":"555"}"#),
+        Line::uses("", "qq_mention", LIN_MENTION),
+        Line::says("说的是这条"),
+    ]);
+    let (home, mut napcat, _) = started_by(Arc::new(lines), RULES, MEMBERS).await;
+    napcat.stock_message(
+        555,
+        json!({"message_type": "group", "group_id": PROMPT, "user_id": ADMIN, "message": []}),
+    );
+    admin_calls(&napcat, PROMPT, 41);
+    let quote = json!({"type": "reply", "data": {"id": "555"}});
+    let mention = json!({"type": "at", "data": {"qq": LIN.to_string()}});
+    assert_eq!(
+        napcat.group_message(PROMPT).await,
+        [quote, mention, words(" "), words("说的是这条")],
+        "引用终端管理员那一条，只 @ 她挑的小林"
     );
     stopped(home).await;
 }
