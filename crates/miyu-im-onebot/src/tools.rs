@@ -233,7 +233,7 @@ const TOOLS: [Decl; 22] = [
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 73] = [
+const ANSWERS: [(&str, &[&str]); 74] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -257,6 +257,7 @@ const ANSWERS: [(&str, &[&str]); 73] = [
     ("notices", &["count", "list"]),
     ("no-notices", &[]),
     ("history", &["count"]),
+    ("history-more", &["msg"]),
     ("no-history", &[]),
     ("history-admin-only", &[]),
     ("managers-only", &[]),

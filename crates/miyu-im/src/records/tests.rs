@@ -247,6 +247,24 @@ fn search_finds_words_people_and_times_across_venues() {
         "按时间段"
     );
     assert_eq!(found(text("100%")), Vec::<String>::new(), "百分号照字面");
+    // 施工 I-299：翻页的游标，只要那一条以前的；同一时刻的照库里的先后；别的场所的、没有的那一条一条都没有。
+    written(&connection, &said_at("4", "qq:10001", "小明", 30, "同一秒")).expect("记得上");
+    let before = |msg: &str, venue: Option<&str>| read::Query {
+        before: Some(msg.to_string()),
+        venue: venue.map(str::to_string),
+        ..text("")
+    };
+    assert_eq!(
+        found(before("4", Some("qq:30003:group:31"))),
+        ["3", "2", "1"]
+    );
+    assert_eq!(found(before("2", None)), ["1"], "没写场所的照编号找");
+    assert_eq!(
+        found(before("3", Some("qq:30003:group:32"))),
+        Vec::<String>::new(),
+        "别的场所的那一条不算"
+    );
+    assert_eq!(found(before("404", None)), Vec::<String>::new());
     drop(connection);
     std::fs::remove_dir_all(dir).expect("删得掉临时目录");
 }

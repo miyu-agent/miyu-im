@@ -25,6 +25,7 @@ fn asked() -> Asked {
         from: None,
         to: None,
         everywhere: false,
+        before: None,
     }
 }
 
@@ -67,6 +68,30 @@ fn the_words_the_person_the_span_and_the_scope_are_read() {
             ..asked()
         }),
         "只写日子的「到」算到那天结束"
+    );
+    // 施工 I-299：`to` 写消息编号的是翻页的游标，数字的、写成字的都认。
+    for to in [json!(-12), json!("-12")] {
+        assert_eq!(
+            read(&json!({"to": to}), &east8(), BAD_USER),
+            Ok(Asked {
+                before: Some("-12".to_string()),
+                ..asked()
+            }),
+            "{to}"
+        );
+    }
+    assert_eq!(
+        read(
+            &json!({"from": "2026-10-20", "to": "555"}),
+            &east8(),
+            BAD_USER
+        ),
+        Ok(Asked {
+            from: Some(OCT20),
+            before: Some("555".to_string()),
+            ..asked()
+        }),
+        "从某天起、到这一条为止"
     );
     assert_eq!(
         read(&json!({"from": "2026-10-20 14:03"}), &east8(), BAD_USER),
@@ -145,7 +170,11 @@ fn a_line_has_time_speaker_id_text_media_quote_and_recall() {
 fn only_all_chats_drops_the_venue() {
     let here = query_of(&asked(), "qq:30003:group:31");
     assert_eq!(here.venue.as_deref(), Some("qq:30003:group:31"));
-    assert_eq!(here.limit, SHOWN);
+    assert_eq!(
+        here.limit,
+        SHOWN + 1,
+        "多取一条看更早还有没有（施工 I-299）"
+    );
     let everywhere = Asked {
         everywhere: true,
         user: Some("小明".to_string()),

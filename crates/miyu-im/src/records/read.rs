@@ -183,6 +183,8 @@ pub(crate) struct Query {
     pub(crate) to: Option<i64>,
     /// 最多几条。
     pub(crate) limit: i64,
+    /// 只要平台编号是这个的那一条以前的（施工 I-299 翻页）：照先后（时刻、库里的序号）比，同 `venue`；找不到那一条的一条都没有。
+    pub(crate) before: Option<String>,
 }
 
 /// 照 `query` 搜（模块的说明）：新的在前，交回 `{items}`。
@@ -231,6 +233,22 @@ pub(crate) fn search(connection: &Connection, query: &Query) -> rusqlite::Result
     if let Some(to) = query.to {
         clauses.push("m.at < ?".to_string());
         values.push(Sql::from(to));
+    }
+    if let Some(before) = &query.before {
+        let venue = match &query.venue {
+            Some(venue) => {
+                values.push(Sql::from(before.clone()));
+                values.push(Sql::from(venue.clone()));
+                "AND b.venue = ?"
+            }
+            None => {
+                values.push(Sql::from(before.clone()));
+                ""
+            }
+        };
+        clauses.push(format!(
+            "(m.at, m.id) < (SELECT b.at, b.id FROM messages b WHERE b.msg = ? {venue} ORDER BY b.at DESC, b.id DESC LIMIT 1)"
+        ));
     }
     let filter = if clauses.is_empty() {
         String::new()
