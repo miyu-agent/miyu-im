@@ -150,20 +150,14 @@ fn an_unknown_state_is_said_as_it_is() {
 }
 
 #[test]
-fn start_and_stop_fall_back_to_the_switch_on_an_older_core() {
-    // 施工 I-291：rc.10 和更早的核心不认 `extension.start`、`stop`，照原来的开关办；还没开过的 `start` 打开它。
-    assert_eq!(
-        fallback(Control::Start, "unknown_method"),
-        Some("extension.enable")
-    );
-    assert_eq!(
-        fallback(Control::Stop, "unknown_method"),
-        Some("extension.disable")
-    );
+fn only_a_start_never_turned_on_falls_back_to_the_switch() {
+    // 还没开过的 `start` 打开它；施工 I-302：核心下限 rc.11 起，不认 `extension.start`、`stop` 的旧核心不再改调开关。
     assert_eq!(
         fallback(Control::Start, "extension_off"),
         Some("extension.enable")
     );
+    assert_eq!(fallback(Control::Start, "unknown_method"), None);
+    assert_eq!(fallback(Control::Stop, "unknown_method"), None);
     assert_eq!(fallback(Control::Stop, "extension_off"), None);
     assert_eq!(fallback(Control::Restart, "unknown_method"), None);
     assert_eq!(fallback(Control::Start, "needs_approval"), None);
