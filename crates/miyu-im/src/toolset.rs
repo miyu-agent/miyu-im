@@ -247,9 +247,9 @@ pub enum Effect {
         text: String,
     },
     /// 这个群最近 `days` 天谁说得最多，列前 `limit` 个（`qq_activity_ranking`，施工 I-20）：im 照自己按人数的条数排，答 `activity`
-    /// （`count`、`days`、`list`），一个都没有的答 `no-activity`（`days`）。
+    /// （哪几天、合计、每天的、前几名，施工 I-301 `common::ranking::answered`），一个都没有的答 `no-activity`（`days`）。
     Ranking {
-        /// 几天：1、7、30。
+        /// 几天：1 到 30（按日历天，算上今天）。
         days: u32,
         /// 列几个。
         limit: usize,

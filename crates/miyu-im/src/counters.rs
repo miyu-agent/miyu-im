@@ -24,6 +24,19 @@ pub(crate) fn ranking(days: &[(String, Daily)], venue: &str) -> Vec<(String, u64
     ranked
 }
 
+/// 同 [`ranking`] 的几天，群 `venue` 每天说了几条（施工 I-301，纯逻辑）：照日期早的在前（`days` 怎么排都行）。
+pub(crate) fn daily(days: &[(String, Daily)], venue: &str) -> Vec<(String, u64)> {
+    let mut each: Vec<(String, u64)> = days
+        .iter()
+        .map(|(date, daily)| {
+            let said = daily.speakers.get(venue).into_iter().flatten();
+            (date.clone(), said.map(|(_, count)| count).sum())
+        })
+        .collect();
+    each.sort();
+    each
+}
+
 #[cfg(test)]
 mod tests;
 

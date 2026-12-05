@@ -1,5 +1,5 @@
 //! 发言排行（施工 I-20）：真核心拉起真桥、假 NapCat。群里几个人说了几条，她调 `qq_activity_ranking`，im 照自己按人数的条数排，
-//! 名字照群成员的缓存。
+//! 名字照群成员的缓存；施工 I-301 起先说哪几天（新装的只从今天有记录，要两天也只算今天）、合计、每天几条。
 
 use serde_json::json;
 
@@ -10,7 +10,7 @@ use crate::support::speaking::{Line, Lines};
 #[tokio::test]
 async fn the_ranking_counts_who_talked_most() {
     let lines = Lines::new([
-        Line::uses("", "qq_activity_ranking", r#"{"days":1}"#),
+        Line::uses("", "qq_activity_ranking", r#"{"days":2}"#),
         Line::says("好。"),
     ]);
     let (home, napcat) = up(&lines).await;
@@ -48,9 +48,14 @@ async fn the_ranking_counts_who_talked_most() {
         .as_str()
         .unwrap_or_default()
         .to_string();
+    let today = jiff::Zoned::now().date().to_string();
     assert_eq!(
         result.trim_end(),
-        "Most messages in the last 1 day(s), top 2: 1. 小明 (40001): 3; 2. 群管 (40003): 1",
+        format!(
+            "{today} to {today} (today so far): 4 messages from 2 people.\nBy day: {} 4\n\
+             Top 2: 1. 小明 (40001): 3; 2. 群管 (40003): 1",
+            &today[5..]
+        ),
         "{events:#?}"
     );
     stopped(home).await;
