@@ -3,7 +3,9 @@
 //! 日子的「到」算到那天结束）；没写 `all_chats` 的只查这个场所，写了的要这一轮是终端管理员叫的（项目主人 10-23 定），别的答
 //! `history-admin-only`。回复判断不在库的这一头，她查不到。
 //!
-//! 搜到的取最新的 30 条（`SHOWN`）（工具面预算紧，不给 `limit`；要更早的照时间段再查），照先后从旧到新一行一条：时刻、（跨场所的）哪个场所、谁（她自己写
+//! 搜到的取最新的 30 条（`SHOWN`）（工具面预算紧，不给 `limit`）；更早还有的，末尾一行照模板 `history-more` 说拿最旧那条的编号写
+//! `to=` 往前翻（施工 I-299：`to` 写消息编号的是「到这一条为止」，不含它；照时间段往前查，同一分钟的几十条翻不过去，12-05 她翻一段
+//! 话题查了 17 次。工具面预算只剩几个字节，不另加参数，怎么翻写在结果里），照先后从旧到新一行一条：时刻、（跨场所的）哪个场所、谁（她自己写
 //! `you`）、`msg=` 编号（拿去引用、取图）、正文（洗掉控制字符、换行写成空格、整条不截：施工 I-254，原来最多 300 个字）、带的东西的占位、引用了哪条、撤回了的
 //! 标上。头一行照模板，一行一条接在后面（同查管理记录）。
 
@@ -11,7 +13,7 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use crate::toolset::{Call, HistoryQuery, NAME, Planned, clean, clock};
+use crate::toolset::{Call, HistoryQuery, NAME, Planned, clean, clock, msg_id};
 
 use super::args::{Bad, bad_args, optional_text};
 
@@ -26,6 +28,8 @@ struct Asked {
     from: Option<i64>,
     to: Option<i64>,
     everywhere: bool,
+    /// 翻页的游标：`to` 写的是消息编号的，只要这一条以前的（施工 I-299）。
+    before: Option<String>,
 }
 
 /// 读参数 `args`，时刻照时区 `zone`（纯逻辑）：写错的交回哪个参数、期望什么；`user` 写错的照 `bad_user`（各平台说自己的号叫什么）。
@@ -45,9 +49,13 @@ fn read(args: &Value, zone: &TimeZone, bad_user: Bad) -> Result<Asked, Bad> {
         None => None,
         Some(from) => Some(moment(from, zone, false).ok_or(bad_time)?),
     };
-    let to = match optional_text(args, "to", bad_time)? {
-        None => None,
-        Some(to) => Some(moment(to, zone, true).ok_or(bad_time)?),
+    // `to` 写消息编号的是翻页的游标（施工 I-299），数字照编号认；日子、时刻里有 `-`、`:`，认不成编号。
+    let before = msg_id(&args["to"]);
+    let to = match optional_text(args, "to", bad_time) {
+        _ if before.is_some() => None,
+        Ok(None) => None,
+        Ok(Some(to)) => Some(moment(to, zone, true).ok_or(bad_time)?),
+        Err(bad) => return Err(bad),
     };
     if let (Some(from), Some(to)) = (from, to)
         && from >= to
@@ -65,6 +73,7 @@ fn read(args: &Value, zone: &TimeZone, bad_user: Bad) -> Result<Asked, Bad> {
         from,
         to,
         everywhere,
+        before,
     })
 }
 
@@ -109,7 +118,9 @@ fn query_of(asked: &Asked, venue: &str) -> HistoryQuery {
         sender: asked.user.clone(),
         from: asked.from,
         to: asked.to,
-        limit: SHOWN,
+        // 多取一条：取得到的就是更早还有（施工 I-299）。
+        limit: SHOWN + 1,
+        before: asked.before.clone(),
     }
 }
 
@@ -119,15 +130,23 @@ fn answered(call: &Call, found: &[Value], everywhere: bool) -> Value {
         return call.answers.say("no-history", &[], false);
     }
     let me = call.me.as_ref().map(|me| me.as_str().to_string());
+    let shown = usize::try_from(SHOWN).unwrap_or(usize::MAX);
+    let more = found.len() > shown;
+    let found = &found[..found.len().min(shown)];
     let lines: Vec<String> = found
         .iter()
         .rev()
         .map(|one| line(one, me.as_deref(), everywhere))
         .collect();
-    let shown = lines.len().to_string();
-    let head = call.answers.text("history", &[("count", shown.as_str())]);
+    let count = lines.len().to_string();
+    let head = call.answers.text("history", &[("count", count.as_str())]);
     // 模板换字会把字段里的换行转义掉：一行一条接在头一行后面，行里外面来的字先洗掉控制字符。
-    let text = format!("{}\n{}\n", head.trim_end(), lines.join("\n"));
+    let mut text = format!("{}\n{}\n", head.trim_end(), lines.join("\n"));
+    // 更早还有的（施工 I-299）：末尾说拿最旧的那条往前翻。
+    if more && let Some(oldest) = found.last().and_then(|one| one["msg"].as_str()) {
+        let tail = call.answers.text("history-more", &[("msg", oldest)]);
+        text.push_str(&format!("{}\n", tail.trim_end()));
+    }
     json!({"blocks": [{"type": "text", "text": text}], "error": false})
 }
 

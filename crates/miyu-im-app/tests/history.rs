@@ -81,3 +81,49 @@ async fn she_searches_this_chat_and_only_an_admin_turn_searches_every_chat() {
     );
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn more_than_thirty_says_how_to_go_back_and_before_goes_back() {
+    // 施工 I-299：搜到的多过 30 条的，末尾一行说拿最旧那条的编号写 `to=`；写了的只列那一条以前的，翻到头了不再说。
+    let lines = Lines::new(
+        [
+            uses("qq_chat_history", "{}"),
+            uses("qq_chat_history", r#"{"to":"204"}"#),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+    let (home, napcat) = up(&lines).await;
+    for id in 201..=232 {
+        says(
+            &home,
+            &napcat,
+            (MEMBER, "member"),
+            id,
+            json!([plain(&format!("第 {id} 条"))]),
+        )
+        .await;
+    }
+    // 叫她的那一条也记下了：最新的 30 条是它和 232 到 204。
+    let (text, status) = asks(&home, &napcat, ADMIN, 300, json!([plain("翻翻")]), 1).await;
+    assert_eq!(status, "ok", "{text}");
+    let rows: Vec<&str> = text.lines().collect();
+    assert_eq!(rows[0], sentence("history", &[("count", "30")]), "{text}");
+    assert!(rows[1].contains("msg=204:"), "最旧的在前：{text}");
+    assert_eq!(rows.len(), 32, "头一行、30 条、末尾一行：{text}");
+    assert_eq!(
+        rows[31],
+        sentence("history-more", &[("msg", "204")]),
+        "{text}"
+    );
+    let (text, status) = asks(&home, &napcat, ADMIN, 301, json!([plain("再往前")]), 2).await;
+    assert_eq!(status, "ok", "{text}");
+    let rows: Vec<&str> = text.lines().collect();
+    assert_eq!(rows[0], sentence("history", &[("count", "3")]), "{text}");
+    assert!(
+        rows[1].contains("msg=201:") && rows[3].contains("msg=203:"),
+        "{text}"
+    );
+    assert_eq!(rows.len(), 4, "翻到头了不说还有：{text}");
+    stopped(home).await;
+}

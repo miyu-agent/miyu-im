@@ -115,6 +115,7 @@ pub(super) async fn search(site: &Arc<Site>, params: &Value) -> Result<Value, Re
         from: millis(&params["from"])?,
         to: millis(&params["to"])?,
         limit: FOUND,
+        before: None,
     };
     with(site, move |connection| read::search(connection, &query)).await
 }

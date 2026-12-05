@@ -87,7 +87,12 @@ impl Route {
     fn standing(&mut self, session: &str, line: &str, peer: &Peer, params: &Value) -> (bool, bool) {
         let by = by_of(params);
         // 这一轮是不是终端管理员叫的（施工 C-1 下）：私聊里核心认出了人（`by` 是 `person`），群里照投影里他说的话带的 `owner`。
+        // 白名单成员在私聊里直接叫她的也照终端管理员算（施工 I-299，2026-12-05 项目主人定「都放行」）：去别的场所撤回、查记录、
+        // 发文件这些跨场所的事都办。群里照旧。
+        let whitelisted =
+            matches!(peer.to, To::Private(_)) && by.as_ref().is_some_and(|by| self.whitelisted(by));
         let admin = params["by"]["kind"] == "person"
+            || whitelisted
             || by.as_ref().is_some_and(|by| {
                 self.groups
                     .get(session)

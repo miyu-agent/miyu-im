@@ -233,7 +233,7 @@ const TOOLS: [Decl; 22] = [
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 73] = [
+const ANSWERS: [(&str, &[&str]); 74] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -257,6 +257,7 @@ const ANSWERS: [(&str, &[&str]); 73] = [
     ("notices", &["count", "list"]),
     ("no-notices", &[]),
     ("history", &["count"]),
+    ("history-more", &["msg"]),
     ("no-history", &[]),
     ("history-admin-only", &[]),
     ("managers-only", &[]),
@@ -392,6 +393,11 @@ impl ToolSet for QqTools {
             CHAT_HISTORY => Reach::Either,
             _ => Reach::Chat,
         }
+    }
+
+    fn aims(&self, tool: &str) -> bool {
+        // 撤回只在群、私聊里用（不进终端），私聊里能指到群里撤（施工 I-299，12-05 主人私聊叫她撤群里一段话题撤不了）。
+        tool == RECALL
     }
 
     fn plugin(&self, tool: &str) -> Option<&'static str> {

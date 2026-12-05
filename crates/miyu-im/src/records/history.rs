@@ -23,6 +23,8 @@ pub struct HistoryQuery {
     pub to: Option<i64>,
     /// 最多几条（新的那几条）。
     pub limit: i64,
+    /// 只要平台编号是这个的那一条以前的（翻页的游标，施工 I-299）：照 `venue` 找它，没写场所的哪个场所的都算。
+    pub before: Option<String>,
 }
 
 /// 聊天记录库，只读。
@@ -54,6 +56,7 @@ impl History {
                 from: query.from,
                 to: query.to,
                 limit: query.limit,
+                before: query.before,
             };
             read::search(&connection, &query)
         })

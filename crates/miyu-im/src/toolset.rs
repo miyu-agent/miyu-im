@@ -380,6 +380,11 @@ pub trait ToolSet: Send + Sync {
         Reach::Chat
     }
 
+    /// 不带 `local` 的这一件在群、私聊里能不能照 `group`、`private` 指到别的场所去办（施工 I-299；带的都能）。
+    fn aims(&self, _tool: &str) -> bool {
+        false
+    }
+
     /// 驱动带的插件给场所会话记一句时用的模板（施工 Q-3）：名字（`facts/<名字>.txt`）和认的字段。经 `Gate::note` 换好交给 im 记。
     fn facts(&self) -> &'static [(&'static str, &'static [&'static str])] {
         &[]

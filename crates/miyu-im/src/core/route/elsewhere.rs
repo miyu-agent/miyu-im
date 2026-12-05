@@ -3,7 +3,8 @@
 //! - 本机的会话（终端、网页）里的调用（[`Route::local_called`]）：主动发消息照驱动的 `ToolSet::local` 办（施工 I-40）；别的登记了
 //!   `local` 的那几件照参数 `group`、`private` 找那个场所（`ToolSet::reach`：通讯录、头像不找，查聊天记录不写是查全部），照那个
 //!   场所的开关算给不给（驱动的功能开关、场所插件），在那个场所里办，照终端管理员算（`admin`、`commanded`），答的话前头写是哪个场所。
-//! - 群、私聊里写了别的场所的（`driven.rs`）：只有终端管理员直接叫她的那一轮照上面那样去办，别人叫的答 `only-here`。
+//! - 群、私聊里写了别的场所的（`driven.rs`）：只有终端管理员直接叫她的那一轮照上面那样去办，别人叫的答 `only-here`。施工 I-299
+//!   起白名单成员在私聊里直接叫她的也照办；不进终端的工具里驱动说能指过去的（`ToolSet::aims`，撤回）也这样办。
 //! - 那个场所 im 还没有会话的（没说过话的群）照样办：查看的几件只要机器人号的连接和场所的号。
 
 use std::sync::Arc;
@@ -46,7 +47,7 @@ pub(super) fn aimed(set: &dyn ToolSet, tool: &str, args: &Value) -> Aimed {
         .tools()
         .iter()
         .any(|decl| decl.name == tool && decl.venues.contains(&"local"));
-    if !local || set.reach(tool) == Reach::Anywhere {
+    if !(local || set.aims(tool)) || set.reach(tool) == Reach::Anywhere {
         return Aimed::Here;
     }
     let number = |value: &Value| -> Result<Option<Id>, ()> {

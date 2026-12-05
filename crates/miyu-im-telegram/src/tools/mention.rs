@@ -48,6 +48,7 @@ async fn seen(call: &Call, users: &[Id]) -> Result<HashMap<Id, Option<String>>, 
             from: None,
             to: None,
             limit: 1,
+            before: None,
         };
         if let Some(one) = call.history.search(query).await?.first() {
             seen.insert(user.clone(), one["name"].as_str().map(str::to_string));
