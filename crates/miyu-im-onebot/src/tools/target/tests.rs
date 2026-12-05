@@ -87,7 +87,7 @@ fn mute(seconds: u64) -> Order {
 /// 撤平台编号是 `msg` 的那一条，`check` 的先核对。
 fn recall(msg: &str, check: bool) -> Plan {
     Plan::Recall {
-        msg: msg.to_string(),
+        msgs: vec![msg.to_string()],
         check,
     }
 }
@@ -101,8 +101,8 @@ fn orders_are_read_from_the_tool_with_what_she_gives() {
     );
     assert_eq!(Order::read("qq_skip_reply", &json!({})), None);
     for (msg, wanted) in [
-        (json!("123"), Arg::Given("123".to_string())),
-        (json!(-45), Arg::Given("-45".to_string())),
+        (json!("123"), Arg::Given(vec!["123".to_string()])),
+        (json!(-45), Arg::Given(vec!["-45".to_string()])),
         (json!("1e3"), Arg::Bad("msg must be a message id")),
         (json!(""), Arg::Bad("msg must be a message id")),
         (json!(1.5), Arg::Bad("msg must be a message id")),
@@ -111,6 +111,41 @@ fn orders_are_read_from_the_tool_with_what_she_gives() {
             Order::read("qq_recall", &json!({"msg": msg})),
             Some(Order::Recall(wanted)),
             "{msg}"
+        );
+    }
+    // 施工 I-299：`msgs` 一次几条（最多 32），和 `msg` 二选一。
+    let many: Vec<String> = (1..=32).map(|n| n.to_string()).collect();
+    for (args, wanted) in [
+        (
+            json!({"msgs": ["1", -2, "1"]}),
+            Arg::Given(vec!["1".to_string(), "-2".to_string()]),
+        ),
+        (json!({"msgs": many.clone()}), Arg::Given(many.clone())),
+        (
+            json!({"msgs": (1..=33).map(|n| n.to_string()).collect::<Vec<_>>()}),
+            Arg::Bad("msgs must be 1 to 32 message ids"),
+        ),
+        (
+            json!({"msgs": []}),
+            Arg::Bad("msgs must be 1 to 32 message ids"),
+        ),
+        (
+            json!({"msgs": ["1", "x"]}),
+            Arg::Bad("msgs must be 1 to 32 message ids"),
+        ),
+        (
+            json!({"msgs": "1"}),
+            Arg::Bad("msgs must be 1 to 32 message ids"),
+        ),
+        (
+            json!({"msg": "1", "msgs": ["2"]}),
+            Arg::Bad("give msg or msgs, not both"),
+        ),
+    ] {
+        assert_eq!(
+            Order::read("qq_recall", &args),
+            Some(Order::Recall(wanted)),
+            "{args}"
         );
     }
     for (args, seconds, users) in [
@@ -192,7 +227,7 @@ fn anyone_recalls_anything_and_her_own_msg_is_checked() {
         recall("4040", false)
     );
     // 她给了编号：撤它，先核对；引用的不看。
-    let given = Order::Recall(Arg::Given("777".to_string()));
+    let given = Order::Recall(Arg::Given(vec!["777".to_string()]));
     assert_eq!(
         in_group(given.clone(), &caller(40001), Some(&others)),
         recall("777", true)
@@ -209,6 +244,23 @@ fn anyone_recalls_anything_and_her_own_msg_is_checked() {
             Some(&others)
         ),
         Plan::Refuse(Why::NotFound)
+    );
+    assert_eq!(
+        in_group(
+            Order::Recall(Arg::Bad("msgs must be 1 to 32 message ids")),
+            &caller(40001),
+            Some(&others)
+        ),
+        Plan::Refuse(Why::Bad("msgs must be 1 to 32 message ids")),
+        "列表写错的说哪里不对（施工 I-299）"
+    );
+    let several = Order::Recall(Arg::Given(vec!["7".to_string(), "8".to_string()]));
+    assert_eq!(
+        in_group(several, &caller(40001), None),
+        Plan::Recall {
+            msgs: vec!["7".to_string(), "8".to_string()],
+            check: true
+        }
     );
     let bare = origin(40003, None, &[40002]);
     assert_eq!(

@@ -4,7 +4,7 @@
 //! 这里只认目标：撤回撤她给的 `msg`，没给的撤叫她做的那条引用的那一条；禁言禁她给的 `user`，没给的禁那条引用的人或者唯一 @
 //! 的人；戳一戳戳 @ 的那一个，没有的戳叫她的人（[`Origin`]：群里是投影里主线这一轮她回的那一条，私聊是最近一条人说的话）。
 //! 叫她做的那条和 `tool.call` 的 `by` 对不上的当没有：A 的身份配不上 B 的引用（「施工时定的」第 179 条）。她给的 `msg` 先核对
-//! 在不在这个会话里（[`recallable`]，同取图）：编号是数字，人打得出别的群的。
+//! 在不在这个会话里（[`recallable`]，同取图）：编号是数字，人打得出别的群的。施工 I-299 起撤回能给 `msgs`（最多 [`MOST`] 条）。
 //!
 //! 施工 I-17（照旧版）：禁言、踢人能给 `users`（号的列表，最多 [`MOST`] 个，和 `user` 二选一）；号写错了的不再当认不出人，交回
 //! 哪个参数不对（[`Why::Bad`]），秒数写成数字的字也认。
@@ -66,11 +66,38 @@ fn people(args: &Value) -> Arg<Vec<Id>> {
     }
 }
 
+/// 撤回撤哪几条（施工 I-299）：`msg` 一条、`msgs` 编号的列表（最多 [`MOST`] 条），二选一。`msg` 写错的照旧当不在这个会话里。
+fn messages(args: &Value) -> Arg<Vec<String>> {
+    match (&args["msg"], &args["msgs"]) {
+        (Value::Null, Value::Null) => Arg::Absent,
+        (msg, Value::Null) => match msg_id(msg) {
+            Some(msg) => Arg::Given(vec![msg]),
+            None => Arg::Bad("msg must be a message id"),
+        },
+        (Value::Null, msgs) => Arg::read(
+            msgs,
+            |msgs| {
+                let list = msgs.as_array()?;
+                let mut read: Vec<String> = Vec::new();
+                for msg in list {
+                    let msg = msg_id(msg)?;
+                    if !read.contains(&msg) {
+                        read.push(msg);
+                    }
+                }
+                (1..=MOST).contains(&list.len()).then_some(read)
+            },
+            "msgs must be 1 to 32 message ids",
+        ),
+        _ => Arg::Bad("give msg or msgs, not both"),
+    }
+}
+
 /// 叫她做的一件。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Order {
-    /// 撤回：她给的消息编号（施工 O-48）。
-    Recall(Arg<String>),
+    /// 撤回：她给的消息编号（施工 O-48；I-299 起能给几条）。
+    Recall(Arg<Vec<String>>),
     /// 禁言。
     Mute {
         /// 几秒（0 是解禁）；没写、不是整数、出了范围的是空的。
@@ -93,11 +120,7 @@ impl Order {
     /// 工具 `tool`、参数 `args`：不是这几件的是空的。
     pub(crate) fn read(tool: &str, args: &Value) -> Option<Order> {
         match tool {
-            RECALL => Some(Order::Recall(Arg::read(
-                &args["msg"],
-                msg_id,
-                "msg must be a message id",
-            ))),
+            RECALL => Some(Order::Recall(messages(args))),
             MUTE => {
                 // 秒数照整数读，写成数字的字也认（施工 I-17）。
                 let seconds = match &args["seconds"] {
@@ -144,10 +167,10 @@ pub(crate) struct Scene<'a> {
 /// 定下来的。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Plan {
-    /// 撤平台编号是 `msg` 的那一条；`check` 的是她给的编号，先核对在不在这个会话里。
+    /// 撤平台编号是 `msgs` 的那几条；`check` 的是她给的编号，先一条条核对在不在这个会话里。
     Recall {
-        /// 平台编号。
-        msg: String,
+        /// 平台编号（施工 I-299 起能几条）。
+        msgs: Vec<String>,
         /// 先核对。
         check: bool,
     },
@@ -217,14 +240,15 @@ pub(crate) fn plan(order: Order, caller: &Caller, origin: Option<&Origin>, scene
     }
 }
 
-/// 撤回：她给的编号（先核对），没给的撤引用的那一条。
-fn recall(msg: Arg<String>, origin: Option<&Origin>) -> Plan {
-    match msg {
-        Arg::Given(msg) => Plan::Recall { msg, check: true },
-        Arg::Bad(_) => Plan::Refuse(Why::NotFound),
+/// 撤回：她给的编号（先核对），没给的撤引用的那一条。`msg` 写错的照旧当不在这个会话里，`msgs` 写错的说哪里不对。
+fn recall(msgs: Arg<Vec<String>>, origin: Option<&Origin>) -> Plan {
+    match msgs {
+        Arg::Given(msgs) => Plan::Recall { msgs, check: true },
+        Arg::Bad("msg must be a message id") => Plan::Refuse(Why::NotFound),
+        Arg::Bad(bad) => Plan::Refuse(Why::Bad(bad)),
         Arg::Absent => match origin.and_then(|origin| origin.quote.as_ref()) {
             Some(quote) => Plan::Recall {
-                msg: quote.msg.clone(),
+                msgs: vec![quote.msg.clone()],
                 check: false,
             },
             None => Plan::Refuse(Why::NoQuote),

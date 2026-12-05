@@ -1,4 +1,4 @@
 {
-  "description": "Recall a message: the msg= one, else the one quoted by the message you are answering.",
-  "parameters": {"type":"object","properties":{"msg":{"type":"string"}}}
+  "description": "Recall msgs, else the one quoted by the message you are answering.",
+  "parameters": {"type":"object","properties":{"msgs":{"type":"array","items":{"type":"string"}},"group":{"type":"integer"}}}
 }

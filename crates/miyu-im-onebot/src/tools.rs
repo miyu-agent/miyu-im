@@ -395,6 +395,11 @@ impl ToolSet for QqTools {
         }
     }
 
+    fn aims(&self, tool: &str) -> bool {
+        // 撤回只在群、私聊里用（不进终端），私聊里能指到群里撤（施工 I-299，12-05 主人私聊叫她撤群里一段话题撤不了）。
+        tool == RECALL
+    }
+
     fn plugin(&self, tool: &str) -> Option<&'static str> {
         // 群管理的三件（施工 S-1 上c，核心 O-60）、查询信息的八件（施工 I-44、I-91）：插件在这个场所关着的，工具表里没有它们。
         match tool {
