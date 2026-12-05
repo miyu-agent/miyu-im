@@ -204,3 +204,36 @@ async fn from_the_terminal_she_lists_a_group_s_files_and_sends_one() {
     assert_eq!(upload["params"]["name"], "report.txt", "{upload}");
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn a_whitelisted_friend_in_private_has_her_recall_several_in_a_group() {
+    // 施工 I-299（2026-12-05 项目主人定「都放行」）：白名单成员私聊里叫她去群里撤，照终端管理员办，结果前头写是哪个群；一次给
+    // 几条（`msgs`），一条条先核对再撤，头一行成了几条，一条一行。不在这个群里的那一条不撤。
+    let args: &'static str = format!(r#"{{"group":{GROUP},"msgs":["555","556","557"]}}"#).leak();
+    let lines = Lines::new(uses("qq_recall", args));
+    let (home, mut napcat) = up(&lines).await;
+    for id in [555, 556] {
+        napcat.stock_message(
+            id,
+            json!({"message_type": "group", "group_id": GROUP, "user_id": MEMBER, "message": []}),
+        );
+    }
+    napcat.send(private_frame(FRIEND, 1, json!([plain("把群里那三条撤了")])));
+    assert_eq!(napcat.recalled().await, json!({"message_id": "555"}));
+    assert_eq!(napcat.recalled().await, json!({"message_id": "556"}));
+    let (_, result) = answered(&lines).await;
+    let head = sentence("chat-in-group", &[("group", &GROUP.to_string())]);
+    let batch = sentence("batch", &[("done", "2"), ("total", "3")]);
+    let recalled = sentence("recalled", &[]);
+    let missing = sentence("not-found", &[]);
+    for wanted in [
+        head,
+        batch,
+        format!("msg=555: {}", recalled.trim_end()),
+        format!("msg=557: {}", missing.trim_end()),
+    ] {
+        assert!(result.contains(wanted.trim_end()), "{wanted}：{result}");
+    }
+    assert!(napcat.pending_recall().is_none(), "557 没撤");
+    stopped(home).await;
+}
