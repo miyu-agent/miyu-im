@@ -177,7 +177,7 @@ impl Venue {
     ///
     /// # Errors
     ///
-    /// 私聊没有上一层；`upper` 不合号的写法（[`forms::id`]）。
+    /// 私聊没有上一层；`upper` 不合号的写法（不空，没有空白和控制字符）。
     pub fn within(mut self, upper: &str) -> Result<Venue, FormatError> {
         if self.kind != VenueKind::Group || !forms::id(upper) {
             return Err(FormatError {

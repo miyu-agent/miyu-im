@@ -154,6 +154,14 @@ impl Known {
             .then(|| parent.clone())
     }
 
+    /// 频道 `channel` 在哪个服务器（施工 I-309：宿主照它让服务器的卡片管这个频道）；不认得的是空的。
+    pub fn within(&self, channel: &str) -> Option<String> {
+        self.lock()
+            .channels
+            .get(channel)
+            .map(|found| found.guild.clone())
+    }
+
     /// 频道 `channel` 叫什么（不带 `#`）；不认得的、没名字的是空的。
     pub fn channel_name(&self, channel: &str) -> Option<String> {
         let inner = self.lock();
