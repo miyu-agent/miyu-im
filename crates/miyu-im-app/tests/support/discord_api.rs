@@ -1,0 +1,310 @@
+//! 假的 Discord（施工 I-306）：本机回环上一个最小的 REST（HTTP/1）和一个 Gateway（WebSocket 服务端）。
+//!
+//! - REST：认头里的 `Authorization: Bot <令牌>`，不对的答 401。`GET /users/@me` 答机器人，`GET /applications/@me` 答后台的开关
+//!   （[`FakeDiscord::content`]）和在几个服务器里，`GET /gateway/bot` 答假 Gateway 的地址，别的答 `{}`。每次调用记下方法、路径、
+//!   参数（[`FakeDiscord::calls`]）。一个请求一条连接，答完就关。
+//! - Gateway：连进来先发 Hello（心跳间隔 [`BEAT`] 毫秒，真的四十几秒，测试不等那么久）。报到的令牌不对关 4004；要了读消息内容、
+//!   后台又没让的（[`FakeDiscord::refuse_content`]）关 4014；成了发 `READY`。续接的发 `RESUMED`。心跳回 ACK。收到的每一帧记下
+//!   （[`FakeDiscord::heard`]）。测试能把连着的那一条掐断（[`FakeDiscord::cut`]）、照关闭码关（[`FakeDiscord::close`]）、交一件事
+//!   （[`FakeDiscord::dispatch`]）。
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+use super::DC_TOKEN;
+
+/// 机器人的号（雪花号，是字）。
+pub const BOT_ID: &str = "1100000000000000001";
+
+/// 假 Gateway 给的心跳间隔（毫秒）。
+pub const BEAT: u64 = 150;
+
+/// 读消息内容那一样权限的位。
+const MESSAGE_CONTENT: u64 = 1 << 15;
+
+/// 叫连着的那一条 Gateway 做的事。
+enum Order {
+    /// 不说一声就断。
+    Cut,
+    /// 照关闭码关。
+    Close(u16),
+    /// 交一件事。
+    Dispatch(String, Value),
+}
+
+#[derive(Default)]
+struct State {
+    /// 后台开了读消息内容（`GET /applications/@me` 的开关）。
+    content: bool,
+    /// Gateway 不让要读消息内容（要了的关 4014），不管后台怎么说。
+    refuse_content: bool,
+    /// REST 都答 401。
+    unauthorized: bool,
+    calls: Vec<(String, String, Value)>,
+    heard: Vec<Value>,
+    /// 连着的那一条。
+    live: Option<mpsc::UnboundedSender<Order>>,
+    /// 发出去的序号。
+    seq: u64,
+}
+
+/// 一个跑着的假 Discord。
+#[derive(Clone)]
+pub struct FakeDiscord {
+    /// REST 的地址：配置 `dc.api` 写它。
+    pub api: String,
+    /// Gateway 的地址：配置 `dc.gateway` 写它（不写的驱动照 `GET /gateway/bot` 问到的也是它）。
+    pub gateway: String,
+    state: Arc<Mutex<State>>,
+}
+
+impl FakeDiscord {
+    /// 起一个：后台开没开读消息内容照 `content`。
+    pub async fn start(content: bool) -> FakeDiscord {
+        let rest = TcpListener::bind("127.0.0.1:0").await.expect("听得上");
+        let socket = TcpListener::bind("127.0.0.1:0").await.expect("听得上");
+        let api = format!("http://{}/api/v10", rest.local_addr().expect("有地址"));
+        let gateway = format!("ws://{}", socket.local_addr().expect("有地址"));
+        let state = Arc::new(Mutex::new(State {
+            content,
+            ..State::default()
+        }));
+        let fake = FakeDiscord {
+            api,
+            gateway,
+            state,
+        };
+        let serving = fake.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = rest.accept().await {
+                tokio::spawn(answer(stream, serving.clone()));
+            }
+        });
+        let serving = fake.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = socket.accept().await {
+                tokio::spawn(session(stream, serving.clone()));
+            }
+        });
+        fake
+    }
+
+    /// Gateway 不让要读消息内容（`true`）：要了的关 4014。
+    pub fn refuse_content(&self, refuse: bool) {
+        self.lock().refuse_content = refuse;
+    }
+
+    /// REST 都答 401（令牌被重置了）。
+    pub fn unauthorized(&self) {
+        self.lock().unauthorized = true;
+    }
+
+    /// 到现在的 REST 调用：方法、路径、参数。
+    pub fn calls(&self) -> Vec<(String, String, Value)> {
+        self.lock().calls.clone()
+    }
+
+    /// Gateway 到现在收到的帧。
+    pub fn heard(&self) -> Vec<Value> {
+        self.lock().heard.clone()
+    }
+
+    /// 把连着的那一条掐断，不发关闭帧。
+    pub fn cut(&self) {
+        self.order(Order::Cut);
+    }
+
+    /// 照关闭码 `code` 关掉连着的那一条。
+    pub fn close(&self, code: u16) {
+        self.order(Order::Close(code));
+    }
+
+    /// 给连着的那一条交一件事。
+    pub fn dispatch(&self, kind: &str, data: Value) {
+        self.order(Order::Dispatch(kind.to_string(), data));
+    }
+
+    /// 等到 Gateway 收到的帧里第 `from` 帧（从 0 数）以后有一帧合 `wanted`（最多 30 秒）：交回那一帧。
+    pub async fn until_heard(&self, from: usize, wanted: impl Fn(&Value) -> bool) -> Value {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(frame) = self
+                .heard()
+                .into_iter()
+                .skip(from)
+                .find(|frame| wanted(frame))
+            {
+                return frame;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "等不到那一帧：{:?}",
+                self.heard()
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    fn order(&self, order: Order) {
+        let live = self.lock().live.clone().expect("有连着的");
+        drop(live.send(order));
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// 答一个 REST 请求。
+async fn answer(stream: TcpStream, fake: FakeDiscord) {
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    if reader.read_line(&mut line).await.is_err() {
+        return;
+    }
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_string();
+    let path = parts.next().unwrap_or_default().to_string();
+    let (mut length, mut authorization) = (0, String::new());
+    loop {
+        let mut header = String::new();
+        if reader.read_line(&mut header).await.unwrap_or(0) == 0 || header == "\r\n" {
+            break;
+        }
+        if let Some((name, value)) = header.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                length = value.trim().parse().unwrap_or(0);
+            } else if name.eq_ignore_ascii_case("authorization") {
+                authorization = value.trim().to_string();
+            }
+        }
+    }
+    let mut body = vec![0; length];
+    if reader.read_exact(&mut body).await.is_err() {
+        return;
+    }
+    let params: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let path = path.strip_prefix("/api/v10").unwrap_or(&path).to_string();
+    let (status, reply) = {
+        let mut state = fake.lock();
+        state.calls.push((method.clone(), path.clone(), params));
+        if authorization != format!("Bot {DC_TOKEN}") || state.unauthorized {
+            (401, json!({"message": "401: Unauthorized", "code": 0}))
+        } else {
+            let reply = match (method.as_str(), path.as_str()) {
+                ("GET", "/users/@me") => {
+                    json!({"id": BOT_ID, "username": "miyu_test", "global_name": "Miyu Bot", "bot": true})
+                }
+                ("GET", "/applications/@me") => json!({
+                    "id": BOT_ID,
+                    "flags": if state.content { 1u64 << 19 } else { 0 },
+                    "approximate_guild_count": 2,
+                }),
+                ("GET", "/gateway/bot") => json!({"url": fake.gateway, "shards": 1}),
+                _ => json!({}),
+            };
+            (200, reply)
+        }
+    };
+    let bytes = reply.to_string().into_bytes();
+    let mut response = format!(
+        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        bytes.len()
+    )
+    .into_bytes();
+    response.extend_from_slice(&bytes);
+    let mut stream = reader.into_inner();
+    if stream.write_all(&response).await.is_ok() {
+        drop(stream.shutdown().await);
+    }
+}
+
+/// 一条连进来的 Gateway。
+async fn session(stream: TcpStream, fake: FakeDiscord) {
+    let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
+        return;
+    };
+    let (orders, mut ordered) = mpsc::unbounded_channel();
+    fake.lock().live = Some(orders);
+    let hello = json!({"op": 10, "d": {"heartbeat_interval": BEAT}});
+    if socket.send(Message::text(hello.to_string())).await.is_err() {
+        return;
+    }
+    loop {
+        tokio::select! {
+            frame = socket.next() => {
+                let Some(Ok(Message::Text(text))) = frame else {
+                    return;
+                };
+                let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
+                    continue;
+                };
+                fake.lock().heard.push(frame.clone());
+                let reply = match frame["op"].as_u64() {
+                    Some(1) => json!({"op": 11}),
+                    Some(2) => {
+                        let wants = frame["d"]["intents"].as_u64().unwrap_or_default() & MESSAGE_CONTENT != 0;
+                        let refused = fake.lock().refuse_content;
+                        let code = match (frame["d"]["token"] == DC_TOKEN, wants && refused) {
+                            (false, _) => Some(4004),
+                            (true, true) => Some(4014),
+                            (true, false) => None,
+                        };
+                        if let Some(code) = code {
+                            drop(socket.send(closing(code)).await);
+                            return;
+                        }
+                        let seq = next_seq(&fake);
+                        json!({"op": 0, "t": "READY", "s": seq, "d": {
+                            "session_id": "fake-session",
+                            "resume_gateway_url": fake.gateway,
+                            "guilds": [{"id": "2200000000000000001", "unavailable": true}, {"id": "2200000000000000002", "unavailable": true}],
+                        }})
+                    }
+                    Some(6) => json!({"op": 0, "t": "RESUMED", "s": next_seq(&fake), "d": {}}),
+                    _ => continue,
+                };
+                if socket.send(Message::text(reply.to_string())).await.is_err() {
+                    return;
+                }
+            }
+            order = ordered.recv() => match order {
+                Some(Order::Cut) | None => return,
+                Some(Order::Close(code)) => {
+                    drop(socket.send(closing(code)).await);
+                    return;
+                }
+                Some(Order::Dispatch(kind, data)) => {
+                    let frame = json!({"op": 0, "t": kind, "s": next_seq(&fake), "d": data});
+                    if socket.send(Message::text(frame.to_string())).await.is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 下一个序号。
+fn next_seq(fake: &FakeDiscord) -> u64 {
+    let mut state = fake.lock();
+    state.seq += 1;
+    state.seq
+}
+
+/// 关闭帧。
+fn closing(code: u16) -> Message {
+    Message::Close(Some(CloseFrame {
+        code: CloseCode::from(code),
+        reason: "".into(),
+    }))
+}

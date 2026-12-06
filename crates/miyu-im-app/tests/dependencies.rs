@@ -19,6 +19,7 @@ fn the_bridge_does_not_depend_on_the_core_crates() {
         "miyu-im",
         "miyu-im-onebot",
         "miyu-im-telegram",
+        "miyu-im-discord",
         "miyu-im-app",
     ] {
         let used = used(package);
@@ -51,7 +52,12 @@ fn the_bridge_does_not_depend_on_the_core_crates() {
     );
     assert_eq!(
         ours(&used("miyu-im-app")),
-        ["miyu-im", "miyu-im-onebot", "miyu-im-telegram"],
+        [
+            "miyu-im",
+            "miyu-im-discord",
+            "miyu-im-onebot",
+            "miyu-im-telegram"
+        ],
         "程序只把驱动交给宿主（施工 I-183 上）"
     );
     assert_eq!(

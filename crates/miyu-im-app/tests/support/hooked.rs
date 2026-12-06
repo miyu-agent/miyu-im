@@ -13,7 +13,7 @@ use miyu_tool::Catalog;
 use super::events::run_log;
 use super::group::WAIT;
 use super::spawning::{self, link_beside};
-use super::{CONFIG, Home, TG_TOKEN, TOKEN, resources};
+use super::{CONFIG, DC_TOKEN, Home, TG_TOKEN, TOKEN, resources};
 
 /// 测试程序旁边的 `miyu-im-test-hook`：头一次要的时候链上，之后留着。
 pub fn linked() -> &'static str {
@@ -143,7 +143,7 @@ impl Home {
         };
         // 真机实测（`telegram_live`，标 ignore）照环境变量换成真的机器人令牌；平时照测试的。
         let tg = std::env::var("MIYU_IM_LIVE_TG_TOKEN").unwrap_or_else(|_| TG_TOKEN.to_string());
-        let secrets = format!("im = \"{TOKEN}\"\ntg = \"{tg}\"\n");
+        let secrets = format!("im = \"{TOKEN}\"\ntg = \"{tg}\"\ndc = \"{DC_TOKEN}\"\n");
         let config = format!("{CONFIG}{more}");
         Home::with_config(
             models,

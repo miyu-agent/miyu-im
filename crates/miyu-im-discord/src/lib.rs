@@ -1,0 +1,67 @@
+//! 接入通讯平台的 Discord 驱动（施工 I-306 起，设计 14）：机器人令牌，REST 办事、Gateway（一条往外连的 WebSocket）收消息，im 不开
+//! 端口；每个连接一个令牌、能单独设代理。宿主 `miyu-im` 不依赖这里；程序 `miyu-im`（`miyu-im-app`）把 [`Discord`] 和 OneBot、
+//! Telegram 一起交给宿主。
+//!
+//! 骨架（I-306）：认出机器人（`GET /users/@me`）、后台开没开读消息内容、连 Gateway（报到、心跳、续接、重连、关闭码）、登记进宿主、
+//! 限流、代理、状态、查令牌。收发消息随 I-307，页面 I-308，服务器的卡片 I-309，工具 I-310，图和文件 I-311，贴表情、撤回 I-312，
+//! 补拉、正在输入 I-313（设计 14 第五节）。
+
+mod bot;
+mod gateway;
+mod link;
+mod probe;
+mod rest;
+mod running;
+mod session;
+pub mod settings;
+mod socket;
+
+use std::sync::Arc;
+
+use miyu_im::chat::{Cap, Platform};
+use miyu_im::driver::{Driver, Gate, Probing, Started, TokenTable};
+use serde_json::{Map, Value};
+
+pub use rest::Failure;
+
+/// 平台：场所、人、命令编号照它的名字拼（`dc:<号>`）。
+pub const PLATFORM: Platform = Platform::new("dc").labeled("Discord");
+
+/// Discord 的驱动。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Discord;
+
+impl Driver for Discord {
+    fn platform(&self) -> Platform {
+        PLATFORM
+    }
+
+    fn caps(&self) -> &'static [Cap] {
+        // 骨架还什么都做不了；随后面几步加（设计 14 第五节）。
+        &[]
+    }
+
+    fn settings(&self) -> &'static [&'static str] {
+        settings::NAMES
+    }
+
+    fn secrets(&self) -> &'static [&'static str] {
+        settings::SECRETS
+    }
+
+    fn token_table(&self) -> Option<TokenTable> {
+        // 一个连接一个机器人令牌，另带代理（同 Telegram）。
+        Some(TokenTable {
+            tokens: "tokens",
+            columns: &[("proxies", "proxy", "env")],
+        })
+    }
+
+    fn probe(&self, params: Value, config: Map<String, Value>) -> Probing {
+        Box::pin(probe::probe(params, config))
+    }
+
+    fn start(&self, gate: Arc<Gate>) -> Started {
+        Box::pin(running::start(gate))
+    }
+}

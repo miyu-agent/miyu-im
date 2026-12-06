@@ -5,6 +5,7 @@
 
 mod connections;
 mod context_style;
+mod discord;
 mod support;
 
 mod access_cli;

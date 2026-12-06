@@ -80,6 +80,15 @@ export const PLATFORMS = {
       { kind: 'privacy', label: () => say('settings/tg-privacy') },
     ],
   },
+  // Discord（施工 I-306，设计 14）：驱动的骨架先挂上了，新建连接的几步、连接设置随 I-308；没有几步的平台不在新建连接里列，这里先给
+  // 名字，选平台的下拉里不至于写成 dc。
+  dc: {
+    badge: 'D',
+    name: () => 'Discord',
+    driver: () => '',
+    steps: [],
+    settings: [],
+  },
 };
 
 /** 平台 `shown` 的标志：有图形的画图形（白色，底色由外面的 class 定），没有的写字母。 */

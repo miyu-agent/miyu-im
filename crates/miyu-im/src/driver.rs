@@ -2,6 +2,10 @@
 //! 它的配置项挑出来交给它（施工 I-3），叫它起来（[`Driver::start`]）；它从 [`Gate`] 拿宿主给的几样：它的配置、连着的号登记在哪、
 //! 认出来的事交给谁、桥自己的数、说给人听的、状态报给谁、平台事件交给挂接点。宿主不依赖驱动，驱动只经这里碰宿主。
 
+mod proxy;
+
+pub use proxy::Proxy;
+
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
