@@ -324,8 +324,10 @@ impl Route {
             tracing::warn!(target: TARGET, venue = %heard.venue.id(), message = heard.number, "clock not readable, not decided");
             return None;
         };
+        // 带上上一层（施工 I-309）：服务器的卡片管它的频道。
+        let venue = self.platforms.placed(&heard.venue);
         let loaded = self.rules.current(Instant::now());
-        let applied = loaded.at(&heard.venue);
+        let applied = loaded.at(&venue);
         let moderation = Moderation {
             keywords: loaded.keywords.clone(),
             base64: applied.params.base64,

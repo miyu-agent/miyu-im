@@ -393,3 +393,6 @@ fn other_private_chats_have_their_own_card_that_leaves_known_people_alone() {
 
 /// 号是字、带平台的卡（施工 I-79、I-80）。
 mod platforms;
+
+/// 服务器的卡片（施工 I-309）。
+mod servers;

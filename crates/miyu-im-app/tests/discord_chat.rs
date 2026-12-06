@@ -126,3 +126,42 @@ async fn another_bot_is_recorded_but_not_answered() {
     );
     home.stop_extensions().await;
 }
+
+#[tokio::test]
+async fn a_card_on_the_server_covers_its_channels_and_a_channel_card_wins() {
+    // 施工 I-309（设计 14 第 3.2 节）：群卡片的号写服务器号的管这个服务器的所有频道。「其他群」照出厂关着：只有服务器卡管着的
+    // 频道她才回。
+    let cards = format!(
+        r#"{{"groups": [{{"platform": "dc", "id": "{GUILD}", "set": {{"on": true, "final_only": false}}}}]}}"#
+    );
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([Play::Says("在呢")]);
+    let (home, mut open) = started_chatting(&fake, script, Some(&cards), "").await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    fake.dispatch("GUILD_CREATE", guild(BOT_ID));
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000060", CHANNEL, &calling("在吗")),
+    );
+    let (channel, sent) = fake.until_message(1).await;
+    assert_eq!(channel, CHANNEL, "服务器卡管着它的频道：{sent}");
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn a_channel_outside_any_card_stays_quiet() {
+    // 对照：服务器卡写的是别的服务器，这个频道照「其他群」（出厂不回）。
+    let cards = r#"{"groups": [{"platform": "dc", "id": "2200000000000000999", "set": {"on": true, "final_only": false}}]}"#;
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([Play::Says("在呢")]);
+    let (home, mut open) = started_chatting(&fake, script, Some(cards), "").await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    fake.dispatch("GUILD_CREATE", guild(BOT_ID));
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000061", CHANNEL, &calling("在吗")),
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert!(fake.messages().is_empty(), "{:?}", fake.messages());
+    home.stop_extensions().await;
+}

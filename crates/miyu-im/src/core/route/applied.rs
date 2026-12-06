@@ -28,7 +28,9 @@ use super::Route;
 impl Route {
     /// 这一刻套到场所 `venue` 上的场所规则（「场所规则和出厂数据」第 3、5 条）。
     pub(super) fn applied(&mut self, venue: &miyu_chat::Venue) -> Applied {
-        self.rules.current(std::time::Instant::now()).at(venue)
+        // 带上上一层（施工 I-309）：服务器的卡片管它的频道。
+        let venue = self.platforms.placed(venue);
+        self.rules.current(std::time::Instant::now()).at(&venue)
     }
 }
 

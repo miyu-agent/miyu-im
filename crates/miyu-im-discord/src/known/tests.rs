@@ -35,6 +35,10 @@ fn text_channels_are_venues_and_threads_belong_to_their_channel() {
         assert_eq!(known.venue(other), None, "{other}");
     }
     assert_eq!(known.title("c1").as_deref(), Some("Arch 交流 #闲聊"));
+    // 施工 I-309：频道、子区都答得出在哪个服务器。
+    assert_eq!(known.within("c1").as_deref(), Some("g1"));
+    assert_eq!(known.within("t1").as_deref(), Some("g1"));
+    assert_eq!(known.within("nowhere"), None);
     assert_eq!(known.channel_name("t1").as_deref(), Some("装机"));
 }
 

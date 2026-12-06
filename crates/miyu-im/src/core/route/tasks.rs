@@ -204,7 +204,10 @@ impl Route {
             return Ok(());
         };
         let listed = match kind {
-            VenueKind::Group => self.rules.cards().lists_group(&venue),
+            VenueKind::Group => self
+                .rules
+                .cards()
+                .lists_group(&self.platforms.placed(&venue)),
             VenueKind::Private => self.rules.cards().lists_private(&venue),
         };
         if !listed {

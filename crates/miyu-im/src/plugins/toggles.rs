@@ -61,11 +61,13 @@ impl Toggles {
     }
 
     /// 平台 `platform` 上机器人号 `bot` 收发的、种类是 `kind`、号是 `number` 的场所开没开包 `package`（声明的默认是 `default`）。
-    /// 先照这个号自己的卡，再照整个平台的卡，再照「陌生群」「陌生私聊」（这个号有自己那一张的照它的）。场所认不出的（`None`）照
+    /// 先照这个号自己的卡，再照整个平台的卡；群在上一层 `upper` 里的（施工 I-309：Discord 的频道在服务器里，`Link::within`），再照
+    /// 上一层的卡（同样先这个号的、再整个平台的；同场所规则，写着这个群的卡都盖过写着上一层的）；再照「陌生群」「陌生私聊」（这个号有自己那一张的照它的）。场所认不出的（`None`）照
     /// `default`。
     pub fn enabled(
         &self,
         venue: Option<(&str, Option<&Id>, VenueKind, &Id)>,
+        upper: Option<&Id>,
         package: &str,
         default: bool,
     ) -> bool {
@@ -76,18 +78,23 @@ impl Toggles {
             VenueKind::Group => (&self.groups, &self.other_groups),
             VenueKind::Private => (&self.privates, &self.other_privates),
         };
-        let own = |bot: Option<&Id>| {
-            cards
-                .get(&(platform.to_string(), bot.cloned(), number.clone()))
-                .and_then(|switches| switches.get(package))
+        // 这个号的卡、整个平台的卡（同场所规则的先后：写着这个群的都盖过写着上一层的）。
+        let carded = |number: &Id| {
+            let own = |bot: Option<&Id>| {
+                cards
+                    .get(&(platform.to_string(), bot.cloned(), number.clone()))
+                    .and_then(|switches| switches.get(package))
+            };
+            bot.and_then(|bot| own(Some(bot))).or_else(|| own(None))
         };
+        let upper = upper.filter(|_| kind == VenueKind::Group);
         let whole = Scope::platform(platform);
         let stranger = bot
             .map(|bot| Scope::of(platform, Some(bot.clone())))
             .filter(|scope| fallback.contains_key(scope))
             .unwrap_or(whole);
-        bot.and_then(|bot| own(Some(bot)))
-            .or_else(|| own(None))
+        carded(number)
+            .or_else(|| upper.and_then(carded))
             .or_else(|| fallback.get(&stranger)?.get(package))
             .copied()
             .unwrap_or(default)

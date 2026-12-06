@@ -151,3 +151,29 @@ fn each_platform_says_what_it_can_do() {
     assert!(!platforms.can(TG, Cap::Forward));
     assert!(!platforms.can(Platform::new("wx"), Cap::Recall));
 }
+
+#[test]
+fn a_group_is_placed_within_the_upper_level_its_link_names() {
+    // 施工 I-309：Discord 的频道在哪个服务器里照收发它的那个号的连接答（`Link::within`）；私聊、别的号、没答的照原样。
+    let bots = Arc::new(Bots::default());
+    let (link, _asked) = fake();
+    link.set_within(Id::from(1), Id::from(900));
+    assert!(bots.insert(Id::from(5), link).is_none());
+    let platforms = Platforms::new(vec![(TG, bots, &CAPS[..])]);
+    let placed = platforms.placed(&venue("tg:5:group:1"));
+    assert_eq!(placed.upper(), Some("900"));
+    assert_eq!(placed.id().as_str(), "tg:5:group:1", "编号不变");
+    for unplaced in [
+        "tg:5:group:2",
+        "tg:5:private:1",
+        "tg:6:group:1",
+        "tg:group:1",
+        "qq:5:group:1",
+    ] {
+        assert_eq!(
+            platforms.placed(&venue(unplaced)).upper(),
+            None,
+            "{unplaced}"
+        );
+    }
+}

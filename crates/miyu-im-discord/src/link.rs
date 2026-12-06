@@ -91,6 +91,14 @@ impl Link for Bot {
         Box::pin(async move { Ok(title) })
     }
 
+    fn within(&self, group: &Id) -> Option<Id> {
+        // 频道在哪个服务器（施工 I-309）：照频道表答。收消息时频道表里没有的频道不交给宿主（`receive`），所以交出去的消息
+        // 宿主都问得到；重连不清表（`Known` 跟着连接的任务，不跟着一条 Gateway）。
+        self.known
+            .within(group.as_str())
+            .and_then(|guild| Id::new(&guild))
+    }
+
     fn nickname(&self) -> Reply<'_, Option<String>> {
         let name = (!self.name.is_empty()).then(|| self.name.clone());
         Box::pin(async move { Ok(name) })

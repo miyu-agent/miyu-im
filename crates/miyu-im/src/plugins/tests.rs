@@ -145,37 +145,40 @@ fn a_venue_follows_its_card_then_the_fallback_card_then_the_default() {
     let ids: Vec<Id> = (0..10).map(Id::from).collect();
     let group = |number: usize| Some(("qq", None, VenueKind::Group, &ids[number]));
     assert!(
-        toggles.enabled(group(1), "admin", false),
+        toggles.enabled(group(1), None, "admin", false),
         "这个群的卡上开着"
     );
     assert!(
-        !toggles.enabled(group(2), "admin", true),
+        !toggles.enabled(group(2), None, "admin", true),
         "别的群照陌生群卡"
     );
     assert!(
-        !toggles.enabled(group(1), "memes", true),
+        !toggles.enabled(group(1), None, "memes", true),
         "这个群的卡上没写，照陌生群卡"
     );
     assert!(
-        toggles.enabled(group(1), "identity", true),
+        toggles.enabled(group(1), None, "identity", true),
         "都没写的照默认"
     );
-    assert!(!toggles.enabled(group(1), "identity", false));
+    assert!(!toggles.enabled(group(1), None, "identity", false));
     let private = |number: usize| Some(("qq", None, VenueKind::Private, &ids[number]));
-    assert!(toggles.enabled(private(9), "memes", false));
+    assert!(toggles.enabled(private(9), None, "memes", false));
     assert!(
-        toggles.enabled(private(8), "admin", true),
+        toggles.enabled(private(8), None, "admin", true),
         "私聊不照陌生群卡"
     );
-    assert!(!toggles.enabled(None, "admin", false), "认不出场所的照默认");
+    assert!(
+        !toggles.enabled(None, None, "admin", false),
+        "认不出场所的照默认"
+    );
     // 施工 I-80：别的平台号一样的群不照这张卡，照它自己平台的陌生群卡（没写的照默认）。
     let tg = |number: usize| Some(("tg", None, VenueKind::Group, &ids[number]));
     assert!(
-        !toggles.enabled(tg(1), "admin", false),
+        !toggles.enabled(tg(1), None, "admin", false),
         "tg 的群 1 不是 QQ 的群 1"
     );
     assert!(
-        toggles.enabled(tg(1), "memes", true),
+        toggles.enabled(tg(1), None, "memes", true),
         "QQ 的陌生群卡不管 tg"
     );
 }
@@ -196,10 +199,30 @@ fn each_platform_has_its_own_fallback_cards() {
     });
     let toggles = Toggles::from_cards(&cards);
     let (minus, one) = (Id::from(-100), Id::from(1));
-    assert!(toggles.enabled(Some(("tg", None, VenueKind::Group, &minus)), "admin", false));
-    assert!(!toggles.enabled(Some(("qq", None, VenueKind::Group, &minus)), "admin", false));
-    assert!(toggles.enabled(Some(("tg", None, VenueKind::Group, &one)), "memes", false));
-    assert!(!toggles.enabled(Some(("qq", None, VenueKind::Group, &one)), "memes", true));
+    assert!(toggles.enabled(
+        Some(("tg", None, VenueKind::Group, &minus)),
+        None,
+        "admin",
+        false
+    ));
+    assert!(!toggles.enabled(
+        Some(("qq", None, VenueKind::Group, &minus)),
+        None,
+        "admin",
+        false
+    ));
+    assert!(toggles.enabled(
+        Some(("tg", None, VenueKind::Group, &one)),
+        None,
+        "memes",
+        false
+    ));
+    assert!(!toggles.enabled(
+        Some(("qq", None, VenueKind::Group, &one)),
+        None,
+        "memes",
+        true
+    ));
 }
 
 #[test]
@@ -282,18 +305,75 @@ fn a_card_for_one_bot_leaves_the_other_bots_on_the_platform_cards() {
     }
     let at_a = at(&a, &one);
     let at_b = at(&b, &one);
-    assert!(toggles.enabled(at_a, "admin", false), "号 A 自己的卡");
-    assert!(!toggles.enabled(at_b, "admin", true), "号 B 照整个平台的卡");
+    assert!(toggles.enabled(at_a, None, "admin", false), "号 A 自己的卡");
     assert!(
-        toggles.enabled(at(&a, &two), "memes", false),
+        !toggles.enabled(at_b, None, "admin", true),
+        "号 B 照整个平台的卡"
+    );
+    assert!(
+        toggles.enabled(at(&a, &two), None, "memes", false),
         "号 A 的陌生群卡"
     );
     assert!(
-        !toggles.enabled(at(&b, &two), "memes", true),
+        !toggles.enabled(at(&b, &two), None, "memes", true),
         "号 B 照整个平台的陌生群卡"
     );
     assert!(
-        !toggles.enabled(Some(("qq", None, VenueKind::Group, &two)), "memes", true),
+        !toggles.enabled(
+            Some(("qq", None, VenueKind::Group, &two)),
+            None,
+            "memes",
+            true
+        ),
         "不知道是哪个号的照整个平台"
+    );
+}
+
+#[test]
+fn a_server_card_switches_plugins_for_its_channels() {
+    // 施工 I-309：频道在服务器里的，频道自己的卡没写的照服务器的卡，再照陌生群卡；写着频道的盖过写着服务器的（哪个号的都一样）。
+    let card = |bot: Option<i64>, id: i64, on: &[(&str, bool)]| GroupCard {
+        platform: "dc".to_string(),
+        bot: bot.map(Id::from),
+        id: Id::from(id),
+        set: GroupSet {
+            plugins: switches(on),
+            ..GroupSet::default()
+        },
+    };
+    let mut cards = Cards::default();
+    cards
+        .groups
+        .push(card(Some(5), 900, &[("admin", true), ("memes", true)]));
+    cards.groups.push(card(None, 1, &[("admin", false)]));
+    cards.other_groups_mut(&Scope::platform("dc")).plugins = switches(&[("identity", true)]);
+    let toggles = Toggles::from_cards(&cards);
+    let (bot, server) = (Id::from(5), Id::from(900));
+    let (one, two) = (Id::from(1), Id::from(2));
+    let at = |number| Some(("dc", Some(&bot), VenueKind::Group, number));
+    assert!(
+        toggles.enabled(at(&two), Some(&server), "admin", false),
+        "照服务器的卡"
+    );
+    assert!(
+        !toggles.enabled(at(&one), Some(&server), "admin", true),
+        "频道的卡盖过服务器的"
+    );
+    assert!(
+        toggles.enabled(at(&one), Some(&server), "memes", false),
+        "频道没写的照服务器的"
+    );
+    assert!(
+        toggles.enabled(at(&one), Some(&server), "identity", false),
+        "都没写的照陌生群卡"
+    );
+    assert!(
+        !toggles.enabled(at(&two), None, "admin", false),
+        "不知道在哪个服务器里的照陌生群卡"
+    );
+    let private = Some(("dc", Some(&bot), VenueKind::Private, &two));
+    assert!(
+        !toggles.enabled(private, Some(&server), "admin", false),
+        "私聊没有上一层"
     );
 }
