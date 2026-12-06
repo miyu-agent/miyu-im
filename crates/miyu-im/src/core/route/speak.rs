@@ -373,7 +373,10 @@ impl Route {
                 (None, Some(aimed)) => kept_for_own_mention(aimed, &aim.users),
                 _ => None,
             };
-            if let Some(kept) = kept {
+            if aim.spent {
+                // 她指定的引用、@ 已经跟着她发的表情包、语音出去了（施工 I-315）：这一句不再带，也不自动引用、自动 @。
+                (lead.reply, lead.at, aimed) = (None, None, None);
+            } else if let Some(kept) = kept {
                 lead.at = None;
                 aimed = Some(kept);
             } else if aim.quote.is_some() || !aim.users.is_empty() {
