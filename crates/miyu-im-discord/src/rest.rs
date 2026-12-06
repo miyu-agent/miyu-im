@@ -130,14 +130,77 @@ impl Rest {
         body: Option<&Value>,
         wait: Duration,
     ) -> Result<Value, Failure> {
-        let deadline = Instant::now() + wait;
-        let route = route(method, path);
         let payload = match body {
-            Some(body) => Some(
+            Some(body) => Some((
+                "application/json".to_string(),
                 serde_json::to_vec(body).map_err(|error| Failure::Network(error.to_string()))?,
-            ),
+            )),
             None => None,
         };
+        self.send(method, path, payload, wait).await
+    }
+
+    /// 照 `multipart/form-data` 发 `POST path`（施工 I-311，发图、发文件）：`content_type` 带分隔符，正文 `body`，连等带发最多 `wait`。
+    ///
+    /// # Errors
+    ///
+    /// 见 [`Failure`]。
+    pub async fn post_form(
+        &self,
+        path: &str,
+        (content_type, body): (String, Vec<u8>),
+        wait: Duration,
+    ) -> Result<Value, Failure> {
+        self.send("POST", path, Some((content_type, body)), wait)
+            .await
+    }
+
+    /// 下地址 `url` 的内容（施工 I-311：附件的地址是平台签过名的，不带令牌），最多 `limit` 字节、等 `wait`，照这个连接的代理走。
+    ///
+    /// # Errors
+    ///
+    /// 连不上、超时、不是 200（[`Failure::Network`]）；比 `limit` 大（[`Failure::Failed`]，`status` 是 413）。
+    pub async fn download(
+        &self,
+        url: &str,
+        limit: usize,
+        wait: Duration,
+    ) -> Result<Vec<u8>, Failure> {
+        let mut response = self
+            .client
+            .get(url)
+            .timeout(wait)
+            .send()
+            .await
+            .map_err(network)?;
+        let status = response.status().as_u16();
+        if status != 200 {
+            return Err(Failure::Network(format!("http {status}")));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(network)? {
+            if bytes.len() + chunk.len() > limit {
+                return Err(Failure::Failed {
+                    status: 413,
+                    code: 0,
+                    message: format!("file is larger than {} MB", limit / 1024 / 1024),
+                });
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+
+    /// 发一次：正文 `payload`（种类、字节）有的才带；限流、401 照模块的说明。
+    async fn send(
+        &self,
+        method: &'static str,
+        path: &str,
+        payload: Option<(String, Vec<u8>)>,
+        wait: Duration,
+    ) -> Result<Value, Failure> {
+        let deadline = Instant::now() + wait;
+        let route = route(method, path);
         let mut limited = Duration::from_secs(1);
         for _ in 0..TRIES {
             if self.limits.dead.load(Ordering::Relaxed) {
@@ -156,10 +219,10 @@ impl Rest {
                 .request(method, format!("{}{path}", self.base))
                 .header(reqwest::header::AUTHORIZATION, &self.authorization)
                 .timeout(deadline.saturating_duration_since(Instant::now()));
-            if let Some(payload) = &payload {
+            if let Some((kind, bytes)) = &payload {
                 request = request
-                    .header(reqwest::header::CONTENT_TYPE, "application/json")
-                    .body(payload.clone());
+                    .header(reqwest::header::CONTENT_TYPE, kind)
+                    .body(bytes.clone());
             }
             let response = request.send().await.map_err(network)?;
             let status = response.status().as_u16();

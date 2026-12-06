@@ -206,7 +206,7 @@ pub async fn run(
                 }
                 (backoff, lost) = (BACKOFF.0, 0);
                 if registered.is_none() {
-                    registered = register(&gate, (&bot, &name), (&known, &queue)).await;
+                    registered = register(&gate, (&bot, &name), (&rest, &known, &queue)).await;
                     if registered.is_none() {
                         return Ok(());
                     }
@@ -366,10 +366,14 @@ pub fn content_on(application: &Value) -> bool {
 async fn register(
     gate: &Arc<Gate>,
     (bot, name): (&Id, &str),
-    (known, queue): (&Arc<Known>, &Queue),
+    (rest, known, queue): (&Rest, &Arc<Known>, &Queue),
 ) -> Option<Registered> {
-    let link: Arc<dyn Link> =
-        Arc::new(Bot::new(name.to_string(), Arc::clone(known), queue.clone()));
+    let link: Arc<dyn Link> = Arc::new(Bot::new(
+        name.to_string(),
+        rest.clone(),
+        Arc::clone(known),
+        queue.clone(),
+    ));
     if let Some(old) = gate.bots().insert(bot.clone(), Arc::clone(&link)) {
         old.close();
     }

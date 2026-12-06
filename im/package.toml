@@ -45,7 +45,7 @@ platform = ["qq", "tg", "dc"]
 [features.im-send]
 name = { en = "Send messages and files", zh = "发消息和文件", ja = "メッセージとファイルを送る" }
 summary = { en = "Send messages and files to groups and private chats", zh = "往群和私聊发消息、发文件", ja = "グループや個人チャットにメッセージとファイルを送る" }
-tools = ["qq_send", "qq_send_file", "tg_send", "tg_send_file", "dc_send"]
+tools = ["qq_send", "qq_send_file", "tg_send", "tg_send_file", "dc_send", "dc_send_file"]
 
 [features.im-view]
 name = { en = "View chats", zh = "查看聊天", ja = "チャットを見る" }

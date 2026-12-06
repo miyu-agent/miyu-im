@@ -10,11 +10,11 @@
 //!   写成 UTC 的字；Markdown 照原样。
 //! - 叫没叫她：@ 她；@ 了她那个机器人身份组（人常常点到同名的身份组）；回复她的消息（QQ 那边引用她不算叫她，所以在这里补一个 @ 她，
 //!   同 Telegram）。`@everyone`、`@here` 不算。
-//! - 带的东西这一步只给占位（图、视频、文件、贴纸），取内容随 I-311。
+//! - 带的东西：图取得到（施工 I-311），视频、文件、贴纸只给占位。
 
 use serde_json::Value;
 
-use miyu_im::chat::{Event, Id, Media, MediaKind, Piece, Posted, Segments};
+use miyu_im::chat::{Event, Fetch, Id, Media, MediaKind, Piece, Posted, Segments};
 
 use crate::bot::display_name;
 use crate::content::{self, Mark};
@@ -42,7 +42,7 @@ pub fn event(me: &Id, message: &Value, known: &Known) -> Option<Event> {
     let name = name_of(author, &message["member"]);
     let mut segments = Segments {
         pieces: pieces(me, message["content"].as_str().unwrap_or_default(), known),
-        media: media(message),
+        media: media(message, (channel, id)),
         ..Segments::default()
     };
     let replied = &message["referenced_message"];
@@ -137,19 +137,25 @@ fn pieces(me: &Id, content: &str, known: &Known) -> Vec<Piece> {
     pieces
 }
 
-/// 带的东西：附件照种类给占位（图、视频、别的当文件），贴纸给占位。这一步都不取（`fetch` 空的，随 I-311）。
-fn media(message: &Value) -> Vec<Media> {
+/// 带的东西：附件照种类给占位（图、视频、别的当文件），贴纸给占位。图取得到（施工 I-311）：编号写成「频道/消息/附件」
+/// （[`crate::media::media_id`]，取的时候照它重新取那一条拿新的地址）；视频、文件、贴纸只给占位。
+fn media(message: &Value, (channel, message_id): (&str, &str)) -> Vec<Media> {
     let one = |kind, id: &Value, name: &Value, size: &Value| {
+        let id = id.as_str().filter(|id| !id.is_empty())?;
+        let image = kind == MediaKind::Image;
         Some(Media {
             kind,
-            id: id.as_str().filter(|id| !id.is_empty())?.to_string(),
+            id: match image {
+                true => crate::media::media_id(channel, message_id, id),
+                false => id.to_string(),
+            },
             name: name
                 .as_str()
                 .map(str::trim)
                 .filter(|name| !name.is_empty())
                 .map(str::to_string),
             size: size.as_u64(),
-            fetch: None,
+            fetch: image.then_some(Fetch::Image),
             url: None,
         })
     };

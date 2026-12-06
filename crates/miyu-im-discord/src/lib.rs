@@ -11,6 +11,7 @@ mod content;
 mod gateway;
 mod known;
 mod link;
+mod media;
 mod probe;
 mod receive;
 mod rest;
@@ -44,8 +45,8 @@ impl Driver for Discord {
     }
 
     fn caps(&self) -> &'static [Cap] {
-        // Markdown 原样发、长文不画图（I-307）；别的随后面几步加（设计 14 第五节）。
-        &[Cap::Markdown]
+        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；别的随后面几步加（设计 14 第五节）。
+        &[Cap::Markdown, Cap::Media, Cap::Upload]
     }
 
     fn settings(&self) -> &'static [&'static str] {
@@ -68,9 +69,9 @@ impl Driver for Discord {
         Box::pin(probe::probe(params, config))
     }
 
-    fn toolset(&self, _tuning: &Tuning) -> Option<Arc<dyn ToolSet>> {
-        // 说话、记录八件（I-310）；撤回、贴表情、传文件随后面的步子加（设计 14 第五节）。
-        Some(Arc::new(tools::DcTools))
+    fn toolset(&self, tuning: &Tuning) -> Option<Arc<dyn ToolSet>> {
+        // 说话、记录八件（I-310），传文件（I-311，照 `bridge.json` 的 `upload_seconds` 清 `outbox/`）；撤回、贴表情随 I-312。
+        Some(Arc::new(tools::DcTools::new(tuning.upload())))
     }
 
     fn start(&self, gate: Arc<Gate>) -> Started {

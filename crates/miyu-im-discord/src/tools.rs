@@ -7,7 +7,9 @@
 
 use miyu_client::tooltext::Access;
 
-use miyu_im::toolset::common::{glance, history, ranking, usage};
+use std::time::Duration;
+
+use miyu_im::toolset::common::{glance, history, ranking, send_file, usage};
 use miyu_im::toolset::{Answers, Call, Decl, Effect, Planned, Reach, ToolSet, send_request};
 use serde_json::{Map, Value};
 
@@ -40,6 +42,9 @@ pub const TOKEN_USAGE: &str = "dc_token_usage";
 /// 定下一次什么时候看一眼：只在开着时不时看一眼的场所里有（`GLANCE_PLUGIN`）。
 pub const GLANCE: &str = "dc_glance";
 
+/// 往这个场所传她工作区里的一份文件（施工 I-311，同 `tg_send_file`）：放开的会话不限工作区（LV-4）。
+pub const SEND_FILE: &str = "dc_send_file";
+
 /// `user` 写错时答的。
 const BAD_USER: &str = "user must be a Discord user id or a name";
 
@@ -50,7 +55,7 @@ const VENUES: &[&str] = &["private", "group"];
 const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。
-const TOOLS: [Decl; 8] = [
+const TOOLS: [Decl; 9] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -91,10 +96,15 @@ const TOOLS: [Decl; 8] = [
         access: Access::Read,
         venues: VENUES,
     },
+    Decl {
+        name: SEND_FILE,
+        access: Access::Venue,
+        venues: EVERYWHERE,
+    },
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 33] = [
+const ANSWERS: [(&str, &[&str]); 40] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     ("activity", &["count", "days", "list"]),
@@ -129,11 +139,29 @@ const ANSWERS: [(&str, &[&str]); 33] = [
     ("unreachable", &[]),
     ("bad-args", &["detail"]),
     ("group-only", &[]),
+    // 传文件（施工 I-311，宿主的 `common::send_file`）。
+    ("uploading", &["name", "size"]),
+    ("still-uploading", &["name"]),
+    ("no-file", &["path"]),
+    ("outside", &["path"]),
+    ("link", &["path"]),
+    ("not-local", &[]),
+    ("unsendable", &[]),
 ];
 
-/// Discord 的一套工具（八件都不用 `upload` 时长，所以是空的）。
-#[derive(Debug, Clone, Copy, Default)]
-pub struct DcTools;
+/// Discord 的一套工具。
+#[derive(Debug, Clone, Copy)]
+pub struct DcTools {
+    /// 传文件最多等多久（`bridge.json` 的 `upload_seconds`）：`outbox/` 里比它还老的是没删掉的，顺手清。
+    upload: Duration,
+}
+
+impl DcTools {
+    /// 照 `bridge.json` 的参数（传文件最多等多久 `upload`）造。
+    pub fn new(upload: Duration) -> DcTools {
+        DcTools { upload }
+    }
+}
 
 impl ToolSet for DcTools {
     fn dir(&self) -> &'static str {
@@ -186,6 +214,7 @@ impl ToolSet for DcTools {
             ACTIVITY_RANKING => ranking::ranking(&call),
             TOKEN_USAGE => usage::usage(call, BAD_USER),
             GLANCE => glance::glance(&call),
+            SEND_FILE => send_file::send_file(&call, self.upload),
             // 「这一轮不说话」im 的读的一头当场答，到不了这里；照说不会。
             SKIP_REPLY => Planned::Now(call.answers.say("skipped", &[], false)),
             // im 只交这一套里有的：照说不会。
