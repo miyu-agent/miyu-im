@@ -114,6 +114,7 @@ mod tasks;
 mod tests;
 mod titled;
 mod turn_texts;
+mod typing;
 mod uploading;
 mod venue_plugins;
 mod voicing;

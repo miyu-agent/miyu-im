@@ -266,6 +266,7 @@ impl Route {
     pub(super) async fn say_privately(&mut self, session: &str, event: &Value) -> Result<(), Gone> {
         let quiet = self.quiet.heard(session, event);
         self.charge_privately(session, event);
+        self.typed_privately(session, event);
         // 时不时看一眼照它认这个私聊有没有一轮在跑（施工 I-89 下）。
         self.glance_heard(session, event);
         // 驱动的工具照回合数一轮调了几次（施工 O-35、T-3）：私聊没有投影，推来的事件的回合记下来。

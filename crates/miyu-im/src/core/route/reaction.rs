@@ -39,6 +39,8 @@ pub(crate) struct Reactions {
     after: Duration,
     /// （会话编号，序号）→ 贴着的那一条。任务已经完了的（到时候摘了、贴不上）下一次记新的时拿掉。
     held: HashMap<(String, u64), Held>,
+    /// 私聊会话编号 → 停下「正在输入」的信号（施工 I-318，`typing.rs`）。
+    private: HashMap<String, oneshot::Sender<()>>,
 }
 
 /// 贴着的一条。
@@ -66,7 +68,7 @@ pub(super) struct Mark {
 const TYPING_EVERY: Duration = Duration::from_secs(8);
 
 /// 「正在输入」最多续多久（设计 14 第 3.8 节）。
-const TYPING_MOST: Duration = Duration::from_secs(120);
+pub(super) const TYPING_MOST: Duration = Duration::from_secs(120);
 
 impl Reactions {
     /// 一条都没贴：贴 `emoji`，贴了以后过了 `after` 摘。
@@ -76,6 +78,7 @@ impl Reactions {
             platforms: HashMap::new(),
             after,
             held: HashMap::new(),
+            private: HashMap::new(),
         }
     }
 
@@ -92,6 +95,22 @@ impl Reactions {
             .get(&platform)
             .cloned()
             .unwrap_or_else(|| self.emoji.clone())
+    }
+
+    /// 私聊会话 `session` 开始显示「正在输入」：交回停的信号的那一头；前一次还显示着的跟着停（它的那一头放下了）。
+    pub(super) fn typing(&mut self, session: &str) -> oneshot::Receiver<()> {
+        let (off, signal) = oneshot::channel();
+        self.private.insert(session.to_string(), off);
+        signal
+    }
+
+    /// 私聊会话 `session` 不用显示「正在输入」了（她发出去一段、这一轮结束了）。没显示着的不管。
+    pub(super) fn typed(&mut self, session: &str) {
+        if let Some(off) = self.private.remove(session)
+            && off.send(()).is_err()
+        {
+            // 任务已经完了（到了最多续的时候）：没什么可停的。
+        }
     }
 
     /// 记下会话 `session` 里序号是 `msg` 的那一条贴上了：交回摘的信号的那一头，交给贴它的任务。
@@ -240,7 +259,9 @@ pub(super) async fn mark(
     let timed_out = tokio::time::sleep(after);
     tokio::pin!(off, timed_out);
     let due = loop {
+        // 照写的先后看：摘的信号已经到了的不再续一次（她的话发出去以后不该又显示正在输入）。
         tokio::select! {
+            biased;
             signalled = &mut off => break signalled.is_ok(),
             () = &mut timed_out => break true,
             _ = typing.tick(), if target.typing && started.elapsed() < TYPING_MOST => {
