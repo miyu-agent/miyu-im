@@ -321,10 +321,12 @@ impl Route {
                             file: &image.file,
                             media_type,
                             name: &image.name,
+                            lead,
                         },
                         None => Outgoing::Image {
                             file: &image.file,
                             sticker: image.sticker,
+                            lead,
                         },
                     },
                     (Body::Text, What::Page(page)) => Outgoing::Picture {

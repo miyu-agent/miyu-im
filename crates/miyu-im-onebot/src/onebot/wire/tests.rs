@@ -81,9 +81,11 @@ async fn a_picture_waits_longer_than_a_line_of_text() {
     let picture = tokio::spawn({
         let wire = std::sync::Arc::clone(&wire);
         async move {
+            let lead = Lead::default();
             let outgoing = Outgoing::Image {
                 file: "base64://AA==",
                 sticker: false,
+                lead: &lead,
             };
             wire.send(to(), outgoing).await
         }
@@ -117,6 +119,82 @@ async fn a_picture_waits_longer_than_a_line_of_text() {
         Err(CallError::Timeout),
         "文字照一次调用的时限"
     );
+}
+
+/// 发一段带着引用和 @ 的语音，交回等它的那个任务。
+fn voiced(
+    wire: &std::sync::Arc<Wire>,
+) -> tokio::task::JoinHandle<Result<Option<String>, CallError>> {
+    let wire = std::sync::Arc::clone(wire);
+    tokio::spawn(async move {
+        let lead = Lead {
+            reply: Some("77".into()),
+            at: Some("1001".into()),
+            more: Vec::new(),
+            answers: None,
+        };
+        let outgoing = Outgoing::Voice {
+            file: "base64://AA==",
+            media_type: "audio/mpeg",
+            name: "say.mp3",
+            lead: &lead,
+        };
+        wire.send(To::Group(Id::from(1)), outgoing).await
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_voice_that_went_out_is_followed_by_its_quote_and_mention() {
+    // 施工 I-315（12-07 项目主人报）：QQ 的语音带不了引用和 @，发成了以后紧跟着补一条只有引用和 @ 的。
+    let (out, mut frames) = mpsc::channel(8);
+    let wire = std::sync::Arc::new(Wire::new(out, TIMEOUT, (String::new(), String::new())));
+    let voice = voiced(&wire);
+    let sent = frame(&mut frames).await;
+    assert_eq!(
+        sent["params"]["message"],
+        json!([{"type": "record", "data": {"file": "base64://AA=="}}]),
+        "语音单独一条"
+    );
+    assert!(frames.try_recv().is_err(), "语音回了以前不补");
+    assert!(
+        wire.calls
+            .answer(json!({"status": "ok", "data": {"message_id": 7}, "echo": sent["echo"]}))
+    );
+    let after = frame(&mut frames).await;
+    assert_eq!(
+        after["params"]["message"],
+        json!([
+            {"type": "reply", "data": {"id": "77"}},
+            {"type": "at", "data": {"qq": "1001"}},
+            {"type": "text", "data": {"text": " "}},
+        ])
+    );
+    assert!(
+        wire.calls
+            .answer(json!({"status": "ok", "data": {"message_id": 8}, "echo": after["echo"]}))
+    );
+    assert_eq!(
+        voice.await.expect("没崩"),
+        Ok(Some("7".to_string())),
+        "交回的是语音那一条的编号"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_voice_that_failed_is_not_followed_by_a_lone_mention() {
+    let (out, mut frames) = mpsc::channel(8);
+    let wire = std::sync::Arc::new(Wire::new(out, TIMEOUT, (String::new(), String::new())));
+    let voice = voiced(&wire);
+    let sent = frame(&mut frames).await;
+    assert!(
+        wire.calls
+            .answer(json!({"status": "failed", "retcode": 1200, "message": "语音转码失败", "echo": sent["echo"]}))
+    );
+    assert!(matches!(
+        voice.await.expect("没崩"),
+        Err(CallError::Failed { .. })
+    ));
+    assert!(frames.try_recv().is_err(), "语音没发成的不补");
 }
 
 #[test]

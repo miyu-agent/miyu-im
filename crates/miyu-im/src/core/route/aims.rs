@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 
 use super::Route;
+use crate::TARGET;
+use crate::chat::Lead;
 
 /// 她指定的：按线（主线、支线的会话编号）记（回合编号，要 @ 的号，要引用的那一条）。
 #[derive(Debug, Default)]
@@ -24,6 +26,8 @@ pub(super) struct Aim {
     pub(super) quote: Option<String>,
     /// 跟着引用一起 @ 的号（施工 I-258）：驱动认好了交回的，没有的是不 @。
     pub(super) quote_author: Option<String>,
+    /// 这一轮指定的已经跟着她发的表情包、语音出去了（施工 I-315，[`Route::media_lead`]）：她后面说的字不再自动引用、自动 @。
+    pub(super) spent: bool,
 }
 
 impl Route {
@@ -59,6 +63,31 @@ impl Route {
         self.groups
             .get(&self.main_of(line))
             .is_some_and(|group| group.quoted_elsewhere(line, msg))
+    }
+
+    /// 她在会话 `session` 的线 `line` 第 `turn` 轮发的图、表情包、语音要带的引用和 @（施工 I-315，12-07 项目主人报：她引用以后只发
+    /// 语音，引用和 @ 都没了）：她这一轮指定了的用掉、交回来，同她说字时第一段的规矩（`say`：只引用的顺带 @ 发那一条的人，自己 @ 了人
+    /// 的不顺带）；没指定的交回空的那一份。引用的那一条别的线不久前已经引用着回过的（施工 I-295）交回 `None`：这一样不发。
+    pub(super) fn media_lead(&mut self, session: &str, line: &str, turn: u64) -> Option<Lead> {
+        let aim = self.take_aim(line, turn);
+        if aim.quote.is_some() || !aim.users.is_empty() {
+            // 用掉了：留一个记号，她这一轮后面说的字照它不再自动引用、自动 @（同一条不引用两遍）。
+            self.aim(line.to_string(), turn).spent = true;
+        }
+        let lead = Lead {
+            at: aim.quote_author.filter(|_| aim.users.is_empty()),
+            reply: aim.quote,
+            more: aim.users,
+            answers: None,
+        };
+        if let (Some(msg), Some(group)) = (lead.reply.clone(), self.groups.get_mut(session)) {
+            if group.answered_elsewhere(line, &msg) {
+                tracing::warn!(target: TARGET, session, line, msg, "media dropped why=answered_elsewhere");
+                return None;
+            }
+            group.claim(line, &msg);
+        }
+        Some(lead)
     }
 
     /// 线 `line` 第 `turn` 轮的那一份：记的是别的一轮的换成空的。

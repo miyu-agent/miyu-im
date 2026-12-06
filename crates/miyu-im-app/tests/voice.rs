@@ -101,3 +101,46 @@ async fn a_spoken_voice_reaches_the_group_as_a_voice_message() {
     );
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn a_quote_before_a_voice_follows_the_voice_as_its_own_message() {
+    // 施工 I-315（12-07 项目主人报）：她引用了一条、只发语音不说字的，引用和 @ 原来都没了。语音发出去以后紧跟着补一条只有引用和
+    // @ 的；她后面不再说字。
+    let (audio, calls) = files();
+    let args = vec![
+        format!("voice:{}", audio.display()),
+        format!("record:{}", calls.display()),
+    ];
+    let install =
+        move |root: &miyu_store::root::DataRoot| install_with(root, "speaker", &args, &["tools"]);
+    let script = Script::new([
+        Play::calls(&[("qq_quote", r#"{"msg":"1"}"#)]),
+        Play::calls(&[("speak", "{}")]),
+        Play::Says(""),
+    ]);
+    let (home, mut napcat, _) = started_installed(&script, "", MEMBERS, install).await;
+    until_provided(&home).await;
+    let words = json!([at(BOT), plain(" 说句话")]);
+    napcat.stock_message(
+        1,
+        json!({"message_type": "group", "group_id": GROUP, "user_id": ADMIN, "message": words.clone()}),
+    );
+    napcat.send(group_frame(GROUP, ADMIN, 1, words, ("老板", "boss")));
+    let voice = napcat.group_message(GROUP).await;
+    assert_eq!(
+        voice,
+        [json!({"type": "record", "data": {"file": format!("base64://{}", STANDARD.encode(MP3))}})],
+        "语音单独一条"
+    );
+    let lead = napcat.group_message(GROUP).await;
+    assert_eq!(
+        lead,
+        [
+            json!({"type": "reply", "data": {"id": "1"}}),
+            json!({"type": "at", "data": {"qq": ADMIN.to_string()}}),
+            json!({"type": "text", "data": {"text": " "}}),
+        ],
+        "紧跟着一条只有引用和 @ 的"
+    );
+    stopped(home).await;
+}
