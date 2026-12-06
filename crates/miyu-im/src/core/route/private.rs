@@ -152,7 +152,7 @@ impl Route {
                 .await?;
             self.noted(&session, note.as_deref()).await?;
         }
-        let (user, name) = (posted.user.clone(), posted.name.clone());
+        let (user, name, number) = (posted.user.clone(), posted.name.clone(), posted.message_id);
         let submitted = self.submit(message).await?;
         // 交了才找到的（终端管理员的私聊：桥认不出，交的时候才找）：这一条开的那一轮赶不上，下一轮起带上（施工 I-246）。
         if !known && let Some(session) = self.venues.get(&venue).cloned() {
@@ -164,6 +164,10 @@ impl Route {
         if let Some((_, reply)) = &submitted
             && reason(reply).is_none()
         {
+            // 交给她的：平台显示得了的显示「正在输入」（施工 I-318）。
+            if only_recorded.is_none() {
+                self.typing_privately(&venue, number);
+            }
             let (outcome, why) = match only_recorded {
                 None => ("reply", "private"),
                 Some(why) => ("record", recorded(why)),

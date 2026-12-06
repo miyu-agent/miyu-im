@@ -1,11 +1,13 @@
 //! Discord 的补拉、正在输入（施工 I-313，设计 14 第 3.7、3.8 节）：真核心拉起真程序，连本机的假 Discord。桥重启以后照每个频道记着的
-//! 最后一条往后翻，漏掉的补进聊天记录、不交给她回，她自己发的不补；频道里叫她，她回以前先显示正在输入。
+//! 最后一条往后翻，漏掉的补进聊天记录、不交给她回，她自己发的不补；频道里叫她、私聊里找她（施工 I-318），她回以前先显示正在输入。
 
 use serde_json::json;
 
 use miyu_session::testkit::{Play, Script};
 
-use crate::support::discord::{CHANNEL, WHEN_CALLED, guild, said, started_ruled, until_dc};
+use crate::support::discord::{
+    ALICE, CHANNEL, WHEN_CALLED, guild, said, started_chatting, started_ruled, until_dc,
+};
 use crate::support::discord_api::{BOT_ID, FakeDiscord};
 use crate::support::events::{of_kind, until_events};
 use crate::support::spawning::{cli, text};
@@ -140,6 +142,39 @@ async fn she_shows_typing_before_she_answers() {
     let answer = posts
         .iter()
         .position(|path| *path == format!("/channels/{CHANNEL}/messages"));
+    assert!(
+        typing.is_some() && typing < answer,
+        "先显示正在输入、再发出去：{posts:?}"
+    );
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn she_shows_typing_in_private_before_she_answers() {
+    const DM: &str = "7700000000000000009";
+    let fake = FakeDiscord::start(true).await;
+    let owner = format!("\"dc:{ALICE}\" = \"owner\"\n");
+    let script = Script::new([Play::Says("在呢")]);
+    let (home, mut open) = started_chatting(&fake, script, None, &owner).await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    let mut message = said("1300000000000000081", DM, "在吗");
+    let fields = message.as_object_mut().expect("是对象");
+    fields.remove("guild_id");
+    fields.remove("member");
+    fake.dispatch("MESSAGE_CREATE", message);
+    fake.until_message(1).await;
+    let posts: Vec<String> = fake
+        .calls()
+        .into_iter()
+        .filter(|(method, _, _)| method == "POST")
+        .map(|(_, path, _)| path)
+        .collect();
+    let typing = posts
+        .iter()
+        .position(|path| *path == format!("/channels/{DM}/typing"));
+    let answer = posts
+        .iter()
+        .position(|path| *path == format!("/channels/{DM}/messages"));
     assert!(
         typing.is_some() && typing < answer,
         "先显示正在输入、再发出去：{posts:?}"
