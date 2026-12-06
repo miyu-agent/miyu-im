@@ -8,7 +8,7 @@ use miyu_config::{Kind, Value};
 use toml_edit::Value as TomlValue;
 
 use super::ids::{Venue, VenueKind};
-use super::{Rules, Source, forms};
+use super::{Rule, Rules, Source, forms};
 
 /// 匹配条件的键，照 `chat.md` 那张表的先后：拼错的找离得最近的那一个。
 pub(super) const CONDITIONS: &[&str] = &[
@@ -108,16 +108,32 @@ impl Match {
         Ok(())
     }
 
-    /// 这个场所满不满足写了的每一个条件。`group`、`user` 都写了的没有场所满足；空的列表谁也不配。`not_group`、`not_user`
-    /// 只排除列出的那几个，空的列表什么都不排除。
-    fn matches(&self, venue: &Venue) -> bool {
-        let named = |ids: &Vec<String>, kind| {
-            venue.kind() == kind && ids.iter().any(|id| id == venue.number())
+    /// 这个场所配不配、怎么配上的（im 施工 I-309）：照场所自己的号满足写了的每一个条件的是 [`Reach::Own`]；不是的，场所带着上一层
+    /// （[`Venue::within`]）、这条写了 `group`、照上一层的号满足每一个条件的是 [`Reach::Upper`]；都不是的是空的。
+    fn reach(&self, venue: &Venue) -> Option<Reach> {
+        if self.fits(venue, venue.number()) {
+            return Some(Reach::Own);
+        }
+        let upper = venue.upper()?;
+        (self.group.is_some() && self.fits(venue, upper)).then_some(Reach::Upper)
+    }
+
+    /// 看这个场所满不满足写了的每一个条件，`group`、`user` 照号 `number` 比（场所自己的号或者上一层的号）。`group`、`user` 都写了的
+    /// 没有场所满足；空的列表谁也不配。`not_group`、`not_user` 只排除列出的那几个，空的列表什么都不排除；照场所自己的号比，`not_group`
+    /// 写着场所的上一层的也排除（施工 I-309：服务器在名单里，它的频道就不是「其他群」）。
+    fn fits(&self, venue: &Venue, number: &str) -> bool {
+        let named = |ids: &Vec<String>, kind, number: &str| {
+            venue.kind() == kind && ids.iter().any(|id| id == number)
         };
-        let listed =
-            |ids: &Option<Vec<String>>, kind| ids.as_ref().is_none_or(|ids| named(ids, kind));
-        let spared =
-            |ids: &Option<Vec<String>>, kind| ids.as_ref().is_none_or(|ids| !named(ids, kind));
+        let listed = |ids: &Option<Vec<String>>, kind| {
+            ids.as_ref().is_none_or(|ids| named(ids, kind, number))
+        };
+        let spared = |ids: &Option<Vec<String>>, kind| {
+            ids.as_ref().is_none_or(|ids| {
+                !named(ids, kind, venue.number())
+                    && venue.upper().is_none_or(|upper| !named(ids, kind, upper))
+            })
+        };
         self.platform
             .as_ref()
             .is_none_or(|platform| platform == venue.platform())
@@ -139,6 +155,15 @@ impl Match {
     }
 }
 
+/// 一条规则怎么配上一个场所的（im 施工 I-309）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// 照场所自己的号配上。
+    Own,
+    /// 照场所的上一层配上（`group` 写的是上一层）。
+    Upper,
+}
+
 /// 编号的列表：整数照十进制写成字（`0x7B` 是 `123`），字原样收（`"0123"` 不是 `123`），都照 [`forms::id`] 查。
 fn ids(value: &TomlValue) -> Result<Vec<String>, Code> {
     let array = value.as_array().ok_or(Code::WrongType)?;
@@ -156,9 +181,25 @@ fn ids(value: &TomlValue) -> Result<Vec<String>, Code> {
 impl Rules {
     /// 套到场所 `venue` 上（「怎么走」第 6 条）：照文件的先后、文件里规则的先后，一条一条看；匹配的规则，它写的每一项都盖掉
     /// 之前的，来处跟着换。没有规则设到的项不在结果里。
+    ///
+    /// 场所带着上一层的（im 施工 I-309，[`Venue::within`]）：照上一层配上的规则排在头一条 `group` 写着这个群自己的规则前面，
+    /// 写着这个群的盖过写着上一层的，没写的项照上一层的；和别的规则的先后照旧。没带上一层的，先后和原来一模一样。
     pub fn resolve(&self, venue: &Venue) -> Resolved {
+        let reached: Vec<(&Rule, Reach)> = self
+            .rules
+            .iter()
+            .filter_map(|rule| rule.matcher.reach(venue).map(|reach| (rule, reach)))
+            .collect();
+        let anchor = reached
+            .iter()
+            .position(|(rule, reach)| *reach == Reach::Own && rule.matcher.group.is_some())
+            .unwrap_or(reached.len());
+        // 头一条写着这个群自己的规则以前的照原样；以后照上一层配上的挪到它前面，别的照原样。
+        let (before, after) = reached.split_at(anchor);
+        let moved = after.iter().filter(|(_, reach)| *reach == Reach::Upper);
+        let kept = after.iter().filter(|(_, reach)| *reach == Reach::Own);
         let mut resolved = Resolved::default();
-        for rule in self.rules.iter().filter(|rule| rule.matcher.matches(venue)) {
+        for (rule, _) in before.iter().chain(moved).chain(kept) {
             for (name, (value, line)) in &rule.attrs {
                 let origin = Origin {
                     source: rule.source,

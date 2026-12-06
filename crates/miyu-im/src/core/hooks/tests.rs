@@ -2,8 +2,10 @@
 //! 名字的不算；照编号排。
 
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use super::*;
+use crate::chat::Cap;
 
 /// 总线上的一行：包 `package` 接进名字 `name`（哪一种 `kind`），登记了 `methods`。
 fn row(name: &str, kind: &str, package: &str, methods: &[&str]) -> Value {
@@ -178,6 +180,7 @@ fn two_hooks(qq: Value, tg: Value) -> Hooks {
             caps,
             builtins: vec![Arc::new(Carried(id)) as Arc<dyn Builtin>],
             config: watch::channel(config.as_object().cloned().unwrap_or_default()).1,
+            bots: Arc::default(),
         };
     let hooks = Hooks::new(
         caller,
@@ -289,4 +292,35 @@ async fn a_carried_plugin_follows_its_own_driver() {
         .find(|one| one["package"] == "tg-only")
         .expect("认得");
     assert_eq!(only["unusable"], "other_platforms");
+}
+
+#[tokio::test]
+async fn a_venue_switch_falls_back_to_the_card_of_the_upper_level() {
+    // 施工 I-309：频道在哪个服务器里照收发它的号的连接答（`Link::within`），服务器的卡关了的插件在它的频道里也关着。
+    let hooks = two_hooks(json!({}), json!({}));
+    let (link, _asked) = crate::chat::fake::fake();
+    link.set_within(Id::from(1), Id::from(900));
+    assert!(hooks.drivers[1].bots.insert(Id::from(5), link).is_none());
+    let mut cards = crate::rules::Cards::default();
+    cards.groups.push(crate::rules::GroupCard {
+        platform: "tg".to_string(),
+        bot: None,
+        id: Id::from(900),
+        set: crate::rules::GroupSet {
+            plugins: Some(BTreeMap::from([("tg-only".to_string(), false)])),
+            ..Default::default()
+        },
+    });
+    hooks.set_toggles(crate::plugins::Toggles::from_cards(&cards));
+    let (tg, bot) = (Platform::new("tg"), Id::from(5));
+    let channel = |number: i64| Some(To::Group(Id::from(number)));
+    assert!(!hooks.allowed("tg-only", tg, Some(&bot), channel(1)));
+    assert!(
+        hooks.allowed("tg-only", tg, Some(&bot), channel(2)),
+        "连接没说在服务器里的照旧"
+    );
+    assert!(
+        hooks.allowed("tg-only", tg, None, channel(1)),
+        "不知道是哪个号的问不到上一层"
+    );
 }

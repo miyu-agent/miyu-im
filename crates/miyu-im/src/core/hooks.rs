@@ -16,15 +16,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use serde_json::{Map, Value, json};
-use tokio::sync::{Semaphore, watch};
+use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 use super::caller::Caller;
 use super::reason;
 use crate::TARGET;
 use miyu_chat::VenueKind;
 
-use crate::chat::{Cap, Id, Platform, To};
+use crate::chat::{Id, Platform, To};
 use crate::plugins::{Builtin, Plugins, Toggles};
 use answers::{Edit, heaviest, summed};
 use follow::Followed;
@@ -136,19 +136,6 @@ impl Steered {
             by: None,
         }
     }
-}
-
-/// 一个驱动交给挂接点的（施工 I-70 中上，[`Hooks::new`]）：插件在它的平台上的场所里能不能用照它的能力表算（施工 I-8 上），它带的
-/// 插件（施工 I-10 上，[`builtins`]）的开关、设置照它这一刻的配置。
-pub(crate) struct Mounted {
-    /// 驱动的平台。
-    pub(crate) platform: Platform,
-    /// 驱动的能力表。
-    pub(crate) caps: &'static [Cap],
-    /// 驱动带的插件。
-    pub(crate) builtins: Vec<Arc<dyn Builtin>>,
-    /// 驱动这一刻的配置（`Current::driver`）。
-    pub(crate) config: watch::Receiver<Map<String, Value>>,
 }
 
 /// 谁挂在哪：包的编号到它登记的挂接点。
@@ -288,8 +275,10 @@ impl Hooks {
         if kind.is_some_and(|kind| !declared.fits(kind)) {
             return false;
         }
+        // 群在上一层里的照上一层的卡片（施工 I-309）。
+        let upper = mounted.upper(bot, to.as_ref());
         let toggles = self.toggles.lock().unwrap_or_else(PoisonError::into_inner);
-        toggles.enabled(venue, package, declared.default)
+        toggles.enabled(venue, upper.as_ref(), package, declared.default)
     }
 
     /// 平台 `platform` 推来的一件通知、请求 `event`（原样，机器人的号是 `bot`，驱动认出的场所是 `to`）交给那个场所里挂在 [`EVENT`]
@@ -494,6 +483,9 @@ mod answers;
 mod builtins;
 mod follow;
 mod listed;
+mod mounted;
+
+pub(crate) use mounted::Mounted;
 
 #[cfg(test)]
 mod tests;
