@@ -154,16 +154,30 @@ fn private_for<'a>(cards: &'a mut Cards, scope: &Scope, id: &Id) -> Option<&'a m
 
 /// 加一张空卡：已经有的照旧（交回原样）。「其他群」「其他私聊」本来就有。
 pub fn add(cards: &Cards, card: Card) -> Cards {
+    add_under(cards, card, None)
+}
+
+/// 同 [`add`]；新加的群卡在上一层 `upper` 里（施工 I-308，Discord 的频道在服务器里）、上一层有卡的，抄它的「是否回复」：服务器那张
+/// 关着回复，给一个频道另设卡不该让她在那个频道回起来（2026-12-07 项目主人定）。上一层的卡照同一个号的找，没有的照整个平台的。
+pub fn add_under(cards: &Cards, card: Card, upper: Option<&Id>) -> Cards {
     let mut next = cards.clone();
     match card {
         Card::Defaults | Card::PrivateDefaults | Card::OtherGroups(_) | Card::OtherPrivates(_) => {}
         Card::Group(scope, id) => {
             if group_mut(&mut next, &scope, &id).is_none() {
+                let whole = Scope::of(&scope.platform, None);
+                let on = upper.and_then(|upper| {
+                    let own = group_mut(&mut next, &scope, upper).map(|card| card.set.on);
+                    own.or_else(|| group_mut(&mut next, &whole, upper).map(|card| card.set.on))?
+                });
                 next.groups.push(GroupCard {
                     platform: scope.platform,
                     bot: scope.bot,
                     id,
-                    set: GroupSet::default(),
+                    set: GroupSet {
+                        on,
+                        ..GroupSet::default()
+                    },
                 });
             }
         }

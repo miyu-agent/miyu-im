@@ -9,7 +9,9 @@
 
 /** 一张卡：kind（defaults、other_groups、other_privates、group、private）、type（group、private：筛选用）、id（号，兜底卡没有）、
  *  name、members、bot（问到它的机器人的号）、scopeBot（卡管的号：只管一个号的卡是那个号，整个平台的是 null；施工 I-81 中）、
- *  set（卡上写了的格）、defaults（每一格的 {value, from}）、on（是否回复，没有这一格的是 null）。 */
+ *  set（卡上写了的格）、defaults（每一格的 {value, from}）、on（是否回复，没有这一格的是 null）。
+ *  群卡还有（施工 I-308，Discord 的号可以是服务器的、也可以是频道的）：within（频道所在服务器的号，不是频道、不认得的是 null）、
+ *  known（号在 AI 所在的群里，认得）、channels（这张卡是服务器时，AI 在它底下的频道 [{id, name}]，不是的是空的）。 */
 export function entries(answer) {
   const cards = answer.cards || {};
   const defaults = answer.defaults || {};
@@ -22,17 +24,22 @@ export function entries(answer) {
     entry('other_groups', 'group', null, cards.other_groups, defaults.other_groups),
     entry('other_privates', 'private', null, cards.other_privates, defaults.other_privates),
   ];
+  const listed = [];
   for (const card of cards.groups || []) {
     const id = String(card.id);
     const known = groups.get(id);
-    all.push({
+    listed.push({
       ...entry('group', 'group', id, card.set, defaults.groups?.[id]),
       name: known?.name || id,
       members: known?.members ?? null,
       bot: known?.bot ?? null,
       scopeBot: card.bot ?? null,
+      within: known?.within != null ? String(known.within) : null,
+      known: Boolean(known),
+      channels: channelsOf(id, answer.groups || []),
     });
   }
+  all.push(...nested(listed));
   const sets = new Map((cards.privates || []).map((card) => [String(card.id), card.set]));
   const scopes = new Map((cards.privates || []).map((card) => [String(card.id), card.bot ?? null]));
   const people = [...new Set([...(answer.whitelist || []).map(String), ...sets.keys()])];
@@ -46,6 +53,28 @@ export function entries(answer) {
     });
   }
   return all;
+}
+
+/** 服务器 `id` 底下 AI 在的频道（Discord：`answer.groups` 里 within 是它的那几项），[{id, name}]；不是服务器的是空的。 */
+function channelsOf(id, known) {
+  return known
+    .filter((one) => one.within != null && String(one.within) === id)
+    .map((one) => ({ id: String(one.id), name: one.name || String(one.id) }));
+}
+
+/** 群卡的先后：服务器也有卡的频道卡挪到那张服务器卡后面紧跟着（同一服务器的几张照原来的先后），别的不动。 */
+function nested(cards) {
+  const servers = new Set(cards.filter((one) => !one.within).map((one) => one.id));
+  const under = (one) => one.within !== null && servers.has(one.within);
+  const ordered = [];
+  const placed = new Set();
+  for (const one of cards) {
+    if (under(one)) continue;
+    const kids = cards.filter((each) => under(each) && each.within === one.id && !placed.has(each));
+    for (const each of kids) placed.add(each);
+    ordered.push(one, ...kids);
+  }
+  return ordered;
 }
 
 function entry(kind, type, id, set, defaults) {

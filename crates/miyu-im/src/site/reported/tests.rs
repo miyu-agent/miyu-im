@@ -37,6 +37,22 @@ fn reported_fields_join_the_bots_card_and_unknown_ones_get_their_own() {
 }
 
 #[test]
+fn whether_message_content_is_on_is_copied_when_reported() {
+    let mut cards =
+        vec![json!({"id": "dc:7", "platform": "dc", "bot": "7", "connected": true, "caps": []})];
+    merge(
+        &mut cards,
+        &status(json!([
+            {"index": 0, "connected": true, "bot": "7", "username": "miyu", "content": false},
+            {"index": 1, "connected": false, "bot": "8"},
+        ])),
+        ("dc", &[]),
+    );
+    assert_eq!(cards[0]["content"], false);
+    assert!(cards[1].get("content").is_none(), "没报的不写");
+}
+
+#[test]
 fn port_tables_are_left_alone() {
     let mut cards = vec![json!({"id": "qq:1", "bot": "1"})];
     let before = cards.clone();

@@ -7,6 +7,7 @@ import { element, say } from '../../shell/i18n.js';
 import { copy, openDialog, toast } from '../../shell/dialog.js';
 import { secretInput } from '../../shell/secret.js';
 import { platform } from './platforms.js';
+import { contentRows, inviteRow } from './discord.js';
 import { privacyNotice, proxyControl } from './telegram.js';
 
 /** 给连接 `one`（机器人，还没连上的是空的）开连接设置：`request` 调宿主的方法；`entry` 是它在连接表里的那一项，`count` 是表里
@@ -47,7 +48,7 @@ export async function openSettings(request, one, { entry = null, count = 0 } = {
     if (field.hint) label.append(element('small', null, field.hint()));
     row.append(label);
     if (field.kind === 'bot') {
-      row.append(element('span', 'mono soft', one?.username ? `@${one.username} · ${one.bot}` : one?.bot || ''));
+      row.append(element('span', 'mono soft', shown.who ? shown.who(one) : one?.username ? `@${one.username} · ${one.bot}` : one?.bot || ''));
       rows.push(row);
       continue;
     }
@@ -60,6 +61,14 @@ export async function openSettings(request, one, { entry = null, count = 0 } = {
     }
     if (field.kind === 'privacy') {
       rows.push(...privacyRows(row, status, { request, one }));
+      continue;
+    }
+    if (field.kind === 'content') {
+      rows.push(...contentRows(row, status, { request, one }));
+      continue;
+    }
+    if (field.kind === 'invite') {
+      rows.push(...inviteRow(row, one));
       continue;
     }
     if (field.kind === 'address') {

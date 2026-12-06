@@ -2,6 +2,7 @@
 // （Driver::settings，OneBot 是 host、listen、token），这里写每个平台怎么画：角标、名字、新建连接的几步、连接设置的几格、要填到那边的
 // 地址怎么拼（照宿主 status 交的 listen、path）。加平台就加一项。
 import { element, say } from '../../shell/i18n.js';
+import { checkRows } from './discord.js';
 
 export const PLATFORMS = {
   qq: {
@@ -80,14 +81,53 @@ export const PLATFORMS = {
       { kind: 'privacy', label: () => say('settings/tg-privacy') },
     ],
   },
-  // Discord（施工 I-306，设计 14）：驱动的骨架先挂上了，新建连接的几步、连接设置随 I-308；没有几步的平台不在新建连接里列，这里先给
-  // 名字，选平台的下拉里不至于写成 dc。
+  // Discord（施工 I-306 骨架、I-308 页面，设计 14 第 3.1 节）：同 Telegram，粘贴机器人令牌、选代理，宿主当场查令牌、连不连得上、
+  // 后台开没开读消息内容；没开的写后果和开的三步，能重新检查；再给一条把机器人拉进服务器的邀请链接。下面几个函数是它和 Telegram 不同的
+  // 地方（没写的照 Telegram 的）：查的结果几行、要不要「重新检查」、查不成的话、连接卡和连接设置里怎么写。
   dc: {
     badge: 'D',
+    logo: 'logo-dc',
     name: () => 'Discord',
-    driver: () => '',
-    steps: [],
-    settings: [],
+    driver: () => say('platform/dc-driver'),
+    steps: [
+      {
+        kind: 'bot',
+        title: () => say('wizard/dc-token-title'),
+        text: () => say('wizard/dc-token-text'),
+        label: () => say('wizard/tg-token'),
+        placeholder: () => say('wizard/tg-token-placeholder'),
+        next: () => say('wizard/tg-check'),
+      },
+      { kind: 'checked', title: () => say('wizard/tg-checked-title'), next: () => say('wizard/next') },
+      { kind: 'owner', title: () => say('wizard/dc-owner-title'), text: () => say('wizard/dc-owner-text'), label: () => say('wizard/dc-owner') },
+    ],
+    waiting: () => say('wizard/tg-wait-text'),
+    node: () => 'Discord',
+    // 会话的叫法：群卡的号可能是服务器的，也可能是频道的。`one` 是那一张卡、搜到的那一项：知道是频道的（带 within）写「频道 ID」，
+    // 知道是服务器的写「服务器 ID」，不知道的（没给、还没认得的号）写「服务器或频道 ID」。私聊照通用的。
+    venues: {
+      group: {
+        id: (one) => say(one?.within ? 'platform/dc-channel-id' : one?.known ? 'platform/dc-server-id' : 'platform/dc-id'),
+        searchHint: () => say('platform/dc-group-search-hint'),
+        newHint: () => say('platform/dc-new-group-hint'),
+      },
+      private: {},
+    },
+    checkRows,
+    needsCheck: (probe) => !probe.content,
+    failed: { unreachable: 'failed/dc-unreachable' },
+    // 连接卡：第二行「Discord · 名字」；没开读消息内容的多一行；毛病的话照 Discord 写。
+    line: (one) => (one.username ? `Discord · @${one.username}` : null),
+    warn: (one) => (one.content === false ? 'conn/dc-content' : null),
+    troubles: { token: 'conn/dc-token', gateway: 'conn/dc-gateway', network: 'conn/dc-network' },
+    who: (one) => (one?.name ? `${one.name} · ${one.bot}` : one?.bot || ''),
+    settings: [
+      { kind: 'bot', label: () => say('settings/tg-bot') },
+      { kind: 'secret', name: 'token', label: () => say('settings/tg-token'), hint: () => say('settings/dc-token-hint') },
+      { kind: 'proxy', name: 'proxy', label: () => say('settings/tg-proxy') },
+      { kind: 'content', label: () => say('settings/dc-content') },
+      { kind: 'invite', label: () => say('settings/dc-invite') },
+    ],
   },
 };
 

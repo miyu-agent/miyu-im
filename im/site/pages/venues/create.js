@@ -52,8 +52,11 @@ export function openCreate(context, onAdded) {
     const known = (type === 'group' ? context.answer.groups : context.answer.friends) || [];
     let picked = null;
     const add = element('button', 'btn primary', say('create/add'));
-    const line = (one) =>
-      [`${word} ${one.id}`, ...(one.members ? [say('venues/members', { count: one.members })] : [])].join(' · ');
+    // 搜到的一项是宿主认得的（Discord 照它有没有 within 分服务器、频道）。
+    const line = (one) => {
+      const named = `${kinds[type].id({ ...one, known: true })} ${one.id}`;
+      return [named, ...(one.members ? [say('venues/members', { count: one.members })] : [])].join(' · ');
+    };
     const draw = () => {
       const typed = input.value.trim();
       const lower = typed.toLowerCase();

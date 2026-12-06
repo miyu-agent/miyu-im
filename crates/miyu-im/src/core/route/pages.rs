@@ -218,7 +218,18 @@ impl Route {
         {
             return Ok(Some(failed));
         }
-        let next = card_edit::add(self.rules.cards(), card);
+        // 群卡在上一层里的（Discord 的频道在服务器里，施工 I-308）：问连着的号它在哪，新加的卡抄上一层那张的「是否回复」。
+        let upper = match &card {
+            Card::Group(scope, id) => self.platforms.named(&scope.platform).and_then(|platform| {
+                let links = self.platforms.bots(platform).all();
+                links
+                    .iter()
+                    .filter(|(bot, _)| scope.bot.as_ref().is_none_or(|wanted| wanted == bot))
+                    .find_map(|(_, link)| link.within(id))
+            }),
+            _ => None,
+        };
+        let next = card_edit::add_under(self.rules.cards(), card, upper.as_ref());
         let stored = self.store(next, &words, &lang);
         if stored["saved"] == false {
             return Ok(Some(stored));

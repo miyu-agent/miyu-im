@@ -18,14 +18,14 @@ export function idLine(one, context) {
   if (one.kind === 'private_defaults') return say('venues/private-defaults-hint');
   if (one.kind === 'other_groups') return say('venues/other-groups-hint');
   if (one.kind === 'other_privates') return say('venues/other-privates-hint');
-  const parts = [`${idWord(one.type, context.platform)} ${one.id}`];
+  const parts = [`${idWord(one.type, context.platform, one)} ${one.id}`];
   if (one.members) parts.push(say('venues/members', { count: one.members }));
   if (context.bots.size > 1 && one.bot) parts.push(context.bots.get(String(one.bot)) || String(one.bot));
   return parts.join(' · ');
 }
 
-/** 平台 `id` 上群号、用户号的叫法。 */
-export function idWord(type, id) {
+/** 平台 `id` 上群号、用户号的叫法；`one` 是那一张卡（Discord 照它分服务器、频道），没给的写通用的叫法。 */
+export function idWord(type, id, one) {
   const kind = venueKinds(id)[type];
-  return kind ? kind.id() : say(type === 'group' ? 'venues/group-id' : 'venues/user-id');
+  return kind ? kind.id(one) : say(type === 'group' ? 'venues/group-id' : 'venues/user-id');
 }

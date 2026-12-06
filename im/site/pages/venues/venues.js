@@ -82,11 +82,7 @@ export function mountVenues(view, { request, path }) {
   create.addEventListener('click', () => {
     if (!answer || !chosen) return;
     const listed = new Set(all.filter((one) => one.id).map((one) => `${one.type}:${one.id}`));
-    openCreate({ request: scoped, platform: chosen, answer, listed }, async (type, id) => {
-      await load();
-      const added = all.find((one) => one.type === type && one.id === id);
-      if (added) show(added);
-    });
+    openCreate({ request: scoped, platform: chosen, answer, listed }, openCard);
   });
   head.append(element('h1', null, say('nav/venues')), pickSlot, seg, element('span', 'grow'), search.wrap, create);
   const wall = element('div', 'wall');
@@ -134,6 +130,16 @@ export function mountVenues(view, { request, path }) {
 
   /** 这个连接的卡。 */
   const mine = () => all;
+
+  /** 有没有 `type`、`id` 那张卡（会话浮窗的「频道」页照它写「已另设」，施工 I-308）。 */
+  const hasCard = (type, id) => all.some((one) => one.type === type && one.id === id);
+
+  /** 打开 `type`、`id` 那张卡的浮窗：新建加好了的、浮窗里点了另一张的。还没读到的（刚加的）先重读一遍卡片。 */
+  const openCard = async (type, id) => {
+    if (!hasCard(type, id)) await load();
+    const found = all.find((one) => one.type === type && one.id === id);
+    if (found) show(found);
+  };
 
   /** 「全部」时请人先选一个连接（施工 I-85 中）：一句话，下面每个连接一个按钮。 */
   const choosePrompt = () => {
@@ -235,7 +241,8 @@ export function mountVenues(view, { request, path }) {
     const caps = picked?.caps;
     // 上下文上限设不上的（施工 I-189）：那一格下面写最少多少。
     const contextMin = answer?.context_min;
-    const context = { request: scoped, platform: chosen, bots: names(), personas, friends, plugins, fallbacks, caps, contextMin };
+    // hasCard、openCard 给「频道」页（施工 I-308）：哪几个频道另设了卡、点了打开那一张。
+    const context = { request: scoped, platform: chosen, bots: names(), personas, friends, plugins, fallbacks, caps, contextMin, hasCard, openCard };
     opened.dialog = openVenue(one, context, () => {
       if (open === opened) open = null;
     });

@@ -145,7 +145,7 @@ pub(crate) struct Hooks {
     /// 问进站挂接点的包每一次最多等多久（`bridge.json` 的 `hook_millis`，施工 O-43 中）。
     wait: Duration,
     /// 挂着的驱动，照先后（施工 I-70 中上）：插件在一个场所能不能用照那个场所的平台的驱动算，交给挂接点的参数带的平台照每一次的
-    /// （施工 I-70 上）；只说一个平台的（插件页的 [`Hooks::listed`]）照第一个。
+    /// （施工 I-70 上）；只说一个平台的（插件页的 [`Hooks::listed_on`]）没写平台的照第一个。
     drivers: Vec<Mounted>,
     /// 认得的插件（施工 I-8 上）：不是插件的包不问。
     plugins: Mutex<Plugins>,
@@ -205,14 +205,16 @@ impl Hooks {
         *self.plugins.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
     }
 
-    /// 认得的 im 插件（会话浮窗「管理插件」、插件页，[`listed`]）：能不能用照第一个驱动的平台算（页面分平台是 I-70 下的事）。一个
-    /// 驱动都没挂的（照说不会）是空的。
-    pub(crate) fn listed(&self) -> Vec<Value> {
-        let Some(first) = self.drivers.first() else {
+    /// 认得的 im 插件（会话浮窗「管理插件」、插件页，[`listed`]）：能不能用照平台 `platform` 的驱动算（施工 I-308：会话页照选中的连接问，
+    /// Discord、Telegram 的卡上不该出现只给 QQ 的插件加的那一页）；没写的、没挂的照第一个驱动的。一个驱动都没挂的（照说不会）是空的。
+    pub(crate) fn listed_on(&self, platform: Option<&str>) -> Vec<Value> {
+        let named =
+            platform.and_then(|name| self.drivers.iter().find(|one| one.platform.name() == name));
+        let Some(driver) = named.or_else(|| self.drivers.first()) else {
             return Vec::new();
         };
         let plugins = self.plugins.lock().unwrap_or_else(PoisonError::into_inner);
-        listed::listed(&plugins, first.platform, first.caps)
+        listed::listed(&plugins, driver.platform, driver.caps)
     }
 
     /// 平台 `platform` 的驱动；没挂的是空的。
