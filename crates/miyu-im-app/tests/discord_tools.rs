@@ -1,0 +1,179 @@
+//! Discord 的工具（施工 I-310，设计 14 第 3.5 节）：真核心拉起真程序，连本机的假 Discord，模型照剧本调 `dc_*`。`dc_skip_reply` 这一轮
+//! 不发；`dc_quote` 照 im 的聊天记录认频道里有的那一条，发出去的带 `message_reference`；`dc_mention` 认在这个频道里说过话的人，
+//! 字里写 `<@号>`、`allowed_mentions.users` 只放那个号；`dc_chat_history` 照 im 的记录答。
+
+use serde_json::json;
+
+use miyu_session::testkit::{Play, Script};
+
+use crate::support::discord::{ALICE, CHANNEL, WHEN_CALLED, guild, said, started_ruled, until_dc};
+use crate::support::discord_api::{BOT_ID, FakeDiscord};
+use crate::support::events::{of_kind, until_events};
+use crate::support::*;
+
+/// Discord 的「其他群」打开、每一步都发（同 `discord_chat`）。
+const CARDS: &str = r#"{"others": {"dc": {"groups": {"on": true, "final_only": false}}}}"#;
+
+/// Alice 先说的一条（只记下）。
+const FIRST: &str = "1300000000000000050";
+
+/// 频道的场所编号。
+fn venue() -> String {
+    format!("dc:{BOT_ID}:group:{CHANNEL}")
+}
+
+/// 叫她的一句：@ 她。
+fn calling(text: &str) -> String {
+    format!("<@{BOT_ID}> {text}")
+}
+
+/// 起：Alice 先说一句「今晚吃火锅」（只记下），等它进了记录。
+async fn started_after_alice(fake: &FakeDiscord, script: Script) -> Home {
+    let (home, mut open) = started_ruled(fake, script, Some(CARDS), WHEN_CALLED).await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    fake.dispatch("GUILD_CREATE", guild(BOT_ID));
+    fake.dispatch("MESSAGE_CREATE", said(FIRST, CHANNEL, "今晚吃火锅"));
+    until_events(&home.root, &venue(), |events| {
+        !of_kind(events, "message.user").is_empty()
+    })
+    .await;
+    home
+}
+
+/// 等这个频道的第 `turn` 轮完：交回这时的全部工具结果的字，照先后。
+async fn results(home: &Home, turn: usize) -> Vec<String> {
+    let events = until_events(&home.root, &venue(), |events| {
+        of_kind(events, "turn.ended").len() >= turn
+    })
+    .await;
+    of_kind(&events, "tool.result")
+        .iter()
+        .map(|result| {
+            result["body"]["blocks"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .trim_end()
+                .to_string()
+        })
+        .collect()
+}
+
+/// Discord 的那一句 `discord/tool-results/<name>.txt`，去掉行尾。
+fn dc_sentence(name: &str) -> String {
+    let path = resources().join(format!("packages/im/data/discord/tool-results/{name}.txt"));
+    std::fs::read_to_string(path)
+        .expect("读得出")
+        .trim_end()
+        .to_string()
+}
+
+#[tokio::test]
+async fn she_skips_the_turn_with_dc_skip_reply_and_sends_nothing() {
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([
+        Play::calls(&[("dc_skip_reply", "{}")]),
+        Play::Says("不该发"),
+    ]);
+    let home = started_after_alice(&fake, script.clone()).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000051", CHANNEL, &calling("在吗")),
+    );
+    until_events(&home.root, &venue(), |events| {
+        !of_kind(events, "turn.ended").is_empty()
+    })
+    .await;
+    assert_eq!(results(&home, 1).await, [dc_sentence("skipped")]);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(fake.messages().is_empty(), "{:?}", fake.messages());
+    // 频道里的工具面只有 Discord 的：没有 QQ、Telegram 的。
+    let (_, request) = script.requests().into_iter().last().expect("请求过模型");
+    let names: Vec<String> = request.tools.iter().map(|tool| tool.name.clone()).collect();
+    for wanted in [
+        "dc_skip_reply",
+        "dc_send",
+        "dc_quote",
+        "dc_mention",
+        "dc_chat_history",
+        "dc_activity_ranking",
+        "dc_token_usage",
+    ] {
+        assert!(
+            names.iter().any(|name| name == wanted),
+            "{wanted}：{names:?}"
+        );
+    }
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.starts_with("qq_") || name.starts_with("tg_")),
+        "{names:?}"
+    );
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn dc_quote_makes_the_next_message_reference_that_one() {
+    let fake = FakeDiscord::start(true).await;
+    let args: &'static str = format!(r#"{{"msg":"{FIRST}"}}"#).leak();
+    let script = Script::new([Play::calls(&[("dc_quote", args)]), Play::Says("看这条")]);
+    let home = started_after_alice(&fake, script).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000051", CHANNEL, &calling("引用一下")),
+    );
+    let (channel, sent) = fake.until_message(1).await;
+    assert_eq!(channel, CHANNEL, "{sent}");
+    assert_eq!(sent["message_reference"]["message_id"], FIRST, "{sent}");
+    // 引用别人的话一起叫发那一条的人（同 QQ「引用必带 @」）：照回复自带的提醒，不在字里再写一遍。
+    assert_eq!(sent["allowed_mentions"]["replied_user"], true, "{sent}");
+    assert_eq!(sent["content"], "看这条", "{sent}");
+    assert_eq!(results(&home, 1).await, [dc_sentence("quoted")]);
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn dc_mention_pings_only_the_named_person_who_has_spoken() {
+    let fake = FakeDiscord::start(true).await;
+    let args: &'static str = format!(r#"{{"users":["{ALICE}"]}}"#).leak();
+    let script = Script::new([Play::calls(&[("dc_mention", args)]), Play::Says("看这里")]);
+    let home = started_after_alice(&fake, script).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000051", CHANNEL, &calling("叫一下她")),
+    );
+    let (_, sent) = fake.until_message(1).await;
+    let content = sent["content"].as_str().unwrap_or_default();
+    assert!(content.contains(&format!("<@{ALICE}>")), "{sent}");
+    assert_eq!(sent["allowed_mentions"]["users"], json!([ALICE]), "{sent}");
+    assert_eq!(sent["allowed_mentions"]["parse"], json!([]), "{sent}");
+    let found = results(&home, 1).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("Your next message will @"),
+        "{found:?}"
+    );
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn dc_chat_history_finds_what_was_said_in_this_channel() {
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([
+        Play::calls(&[("dc_chat_history", r#"{"query":"火锅"}"#)]),
+        Play::Says("查到了"),
+    ]);
+    let home = started_after_alice(&fake, script).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000051", CHANNEL, &calling("查查")),
+    );
+    fake.until_message(1).await;
+    let found = results(&home, 1).await;
+    let history = found.last().expect("查了记录");
+    assert!(
+        history.contains(&format!("msg={FIRST}: 今晚吃火锅")),
+        "{history}"
+    );
+    home.stop_extensions().await;
+}

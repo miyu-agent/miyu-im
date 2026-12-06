@@ -100,6 +100,9 @@ pub fn copied_resources() -> PathBuf {
         // Telegram 的工具（施工 I-183 下下）。
         "packages/im/data/telegram/tools",
         "packages/im/data/telegram/tool-results",
+        // Discord 的工具（施工 I-310）。
+        "packages/im/data/discord/tools",
+        "packages/im/data/discord/tool-results",
     ] {
         let to = copy.join(dir);
         std::fs::create_dir_all(&to).expect("建得了");

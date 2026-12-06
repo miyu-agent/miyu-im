@@ -62,6 +62,21 @@ const TG_TOOLS: [&str; 11] = [
     "tg_token_usage",
 ];
 
+/// Discord 的工具的预算：字节，同 [`BUDGET`] 的数法，数也一样（施工 I-310，设计 14 第 3.5 节）。
+const DC_BUDGET: usize = BUDGET;
+
+/// Discord 的工具：一件一份说明（说话、记录八件；撤回、贴表情、传文件随后面的步子加）。
+const DC_TOOLS: [&str; 8] = [
+    "dc_activity_ranking",
+    "dc_chat_history",
+    "dc_glance",
+    "dc_mention",
+    "dc_quote",
+    "dc_send",
+    "dc_skip_reply",
+    "dc_token_usage",
+];
+
 /// 桥的工具：一件一份说明。
 const TOOLS: [&str; 22] = [
     "qq_activity_ranking",
@@ -103,6 +118,16 @@ fn the_telegram_tool_face_stays_within_its_budget() {
     assert!(
         total <= TG_BUDGET,
         "说明合计 {total} 字节，超过预算 {TG_BUDGET}"
+    );
+}
+
+#[test]
+fn the_discord_tool_face_stays_within_its_budget() {
+    let (total, names) = face("discord/tools");
+    assert_eq!(names, DC_TOOLS, "一件工具一份说明");
+    assert!(
+        total <= DC_BUDGET,
+        "说明合计 {total} 字节，超过预算 {DC_BUDGET}"
     );
 }
 

@@ -45,12 +45,12 @@ platform = ["qq", "tg", "dc"]
 [features.im-send]
 name = { en = "Send messages and files", zh = "发消息和文件", ja = "メッセージとファイルを送る" }
 summary = { en = "Send messages and files to groups and private chats", zh = "往群和私聊发消息、发文件", ja = "グループや個人チャットにメッセージとファイルを送る" }
-tools = ["qq_send", "qq_send_file", "tg_send", "tg_send_file"]
+tools = ["qq_send", "qq_send_file", "tg_send", "tg_send_file", "dc_send"]
 
 [features.im-view]
 name = { en = "View chats", zh = "查看聊天", ja = "チャットを見る" }
 summary = { en = "Chat history, contacts, members, announcements, images and files in messages, avatars", zh = "聊天记录、通讯录、群成员、群公告、消息里的图和文件、头像", ja = "チャット履歴、連絡先、メンバー、お知らせ、メッセージの画像とファイル、アイコン" }
-tools = ["qq_chat_history", "qq_contacts", "qq_members", "qq_notices", "qq_fetch_media", "qq_avatar", "tg_chat_history"]
+tools = ["qq_chat_history", "qq_contacts", "qq_members", "qq_notices", "qq_fetch_media", "qq_avatar", "tg_chat_history", "dc_chat_history"]
 
 [features.im-files]
 name = { en = "Group files", zh = "群文件", ja = "グループのファイル" }
@@ -65,12 +65,12 @@ tools = ["qq_moderation_log"]
 [features.im-usage]
 name = { en = "Usage and ranking", zh = "用量和排行", ja = "使用量とランキング" }
 summary = { en = "Token usage and activity ranking", zh = "token 用量、发言排行", ja = "トークン使用量と発言ランキング" }
-tools = ["qq_token_usage", "qq_activity_ranking", "tg_token_usage", "tg_activity_ranking"]
+tools = ["qq_token_usage", "qq_activity_ranking", "tg_token_usage", "tg_activity_ranking", "dc_token_usage", "dc_activity_ranking"]
 
 [features.im-chat]
 name = { en = "Chat actions", zh = "聊天动作", ja = "チャット操作" }
 summary = { en = "Mention, quote, react, poke, recall, stay silent, change the group card, set the next glance", zh = "艾特、引用、贴表情、戳一戳、撤回、不回复、改群名片、定下次看一眼", ja = "メンション、引用、リアクション、つつく、取り消し、返信しない、グループ名の変更、次に覗く時間の設定" }
-tools = ["qq_mention", "qq_quote", "qq_react", "qq_poke", "qq_recall", "qq_skip_reply", "qq_set_card", "qq_glance", "tg_mention", "tg_quote", "tg_skip_reply", "tg_glance", "tg_recall", "tg_react"]
+tools = ["qq_mention", "qq_quote", "qq_react", "qq_poke", "qq_recall", "qq_skip_reply", "qq_set_card", "qq_glance", "tg_mention", "tg_quote", "tg_skip_reply", "tg_glance", "tg_recall", "tg_react", "dc_mention", "dc_quote", "dc_skip_reply", "dc_glance"]
 
 [features.im-admin]
 name = { en = "Group admin", zh = "群管理", ja = "グループ管理" }

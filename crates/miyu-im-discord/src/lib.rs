@@ -19,11 +19,14 @@ mod send;
 mod session;
 pub mod settings;
 mod socket;
+pub mod tools;
 
 use std::sync::Arc;
 
 use miyu_im::chat::{Cap, Platform};
 use miyu_im::driver::{Driver, Gate, Probing, Started, TokenTable};
+use miyu_im::toolset::ToolSet;
+use miyu_im::tuning::Tuning;
 use serde_json::{Map, Value};
 
 pub use rest::Failure;
@@ -63,6 +66,11 @@ impl Driver for Discord {
 
     fn probe(&self, params: Value, config: Map<String, Value>) -> Probing {
         Box::pin(probe::probe(params, config))
+    }
+
+    fn toolset(&self, _tuning: &Tuning) -> Option<Arc<dyn ToolSet>> {
+        // 说话、记录八件（I-310）；撤回、贴表情、传文件随后面的步子加（设计 14 第五节）。
+        Some(Arc::new(tools::DcTools))
     }
 
     fn start(&self, gate: Arc<Gate>) -> Started {
