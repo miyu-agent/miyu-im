@@ -9,7 +9,7 @@
 use serde_json::Value;
 
 use super::{number, text_of};
-pub use miyu_im::chat::{CARD, FORWARD, Fetch, Forwarded, Media, MediaKind, Piece, Segments};
+pub use miyu_im::chat::{FORWARD, Fetch, Forwarded, Media, MediaKind, Piece, Segments};
 
 /// 带的东西的平台编号从这几格取，照先后，头一个有的：NapCat 的图、语音、视频、文件是 `file_id` 或 `file`，小黄脸是 `id`，
 /// 商城表情是 `emoji_id`。
@@ -44,11 +44,12 @@ fn take(segments: &mut Segments, kind: &str, data: &Value) {
                 .as_array()
                 .map(|messages| messages.iter().map(super::node).collect()),
         ),
+        // 卡片（施工 I-316）：读得出的标题、简介、来源、链接写进占位里，读不出的照旧是 `[card]`。
         "json" => match chat_record(data) {
             Some(resid) => forwarded(segments, Some(resid), None),
-            None => segments.pieces.push(Piece::Text(CARD.to_string())),
+            None => segments.pieces.push(Piece::Text(super::cards::json(data))),
         },
-        "xml" => segments.pieces.push(Piece::Text(CARD.to_string())),
+        "xml" => segments.pieces.push(Piece::Text(super::cards::xml(data))),
         _ => segments.media.extend(media(kind, data)),
     }
 }

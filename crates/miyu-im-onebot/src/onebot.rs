@@ -12,6 +12,7 @@
 //! 平台的名字 [`PLATFORM`] 只写在这里：场所、平台上的人、命令编号都照它拼（第 7、8 条，拼法在宿主的 [`Platform`]）。
 
 mod calls;
+mod cards;
 mod forwards;
 mod happenings;
 pub mod media;

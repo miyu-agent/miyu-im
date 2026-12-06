@@ -345,7 +345,7 @@ NapCat 那边要配成「反向 WebSocket」（NapCat 的网络配置里叫「We
    | `video` | `video` |
    | `file` | `file`，`name` 取 `name`、`file_name`、`file` 里头一个有的 |
    | `forward`（合并转发） | 正文里写占位 `[forward]`；O-34 起交以前展开，写进场所的格的 `forwards`（第 6 条） |
-   | `json`、`xml`（卡片） | 正文里写占位 `[card]` |
+   | `json`、`xml`（卡片） | 正文里写占位：读得出的写成 `[card: 来源 \| 标题 \| 简介 \| 链接]`（施工 I-316，12-07 项目主人报她看不到分享卡片的内容；图文分享照 `meta.news` 这类的 `tag`、`title`、`desc`、`jumpUrl`，小程序照 `meta.detail_1` 的 `title`（来源）、`desc`（标题）、`qqdocurl`，别的照 `prompt`，`xml` 照 `brief`；别人写的字洗过、限长短），一样都读不出的照旧 `[card]`。只有卡片的消息照旧算没有字 |
    | 别的（`poke`、`dice`、`rps`、`markdown`……） | 不记 |
 
    带的东西的平台编号取 `data` 里 `file_id`、`file`、`id`、`emoji_id` 头一个有的（字，或者写成十进制的整数），一个都没有的那一样不记。大小（O-33）取 `file_size`：非负整数，NapCat 照 NT 给的是字，整数也认，读不出的不写；NapCat 的段里没有时长（`video`、`record` 只有 `file_size`，照主线源码 `api/msg.ts` 核过），不记。怎么取（O-33）：`image` 段照图取（`get_image`），`video`、`file` 照文件取（`get_file`），`record`、`face`、`mface` 取不了。记下时不下载：冲她来的那条的图、她要看的才取（「平台工具（二）」）。`message` 是字符串（CQ 码）的照第 6 条只读字，@、引用、带的东西都不认（「施工时定的」第 62 条）。
