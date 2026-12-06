@@ -1,7 +1,7 @@
 //! OneBot 的一条连接（施工 I-2 上）：宿主要做的事（[`Link`]）照 OneBot v11 拼成动作，放进这条反向 WebSocket 的写队列，回应照
 //! `echo` 配对（[`Calls`]），读成宿主认的样子（`replies`）。
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -15,8 +15,8 @@ use super::replies::{
 };
 use super::{
     Calls, MEMBER_INFO, delete_msg, emoji_like, forward_messages, forward_to, friend_add,
-    get_forward_msg, group_add, group_ban, group_kick, image_to, member_info, message_id,
-    message_to, node, picture_to, poke, upload_to, voice_to,
+    get_forward_msg, group_add, group_ban, group_kick, image_to, lead_only_to, member_info,
+    message_id, message_to, node, picture_to, poke, upload_to, voice_to,
 };
 use miyu_im::chat::{
     self, CallError, Face, Fetch, Fetched, Friend, Group, GroupFiles, Id, Implementation, Link,
@@ -29,7 +29,7 @@ pub struct Wire {
     /// 往这条连接写的队列。
     pub out: mpsc::Sender<Message>,
     /// 这条连接上在等回应的调用。
-    pub calls: Calls,
+    pub calls: Arc<Calls>,
     /// 对端是哪个实现：连上以后问 `get_version_info`，回了才有（`onebot.md` 第一条「怎么走」第 3 条）。
     pub implementation: OnceLock<Implementation>,
     /// 头像的地址模板：人的、群的（`bridge.json` 的 `avatar_user_url`、`avatar_group_url`，`{id}` 换成号；施工 I-82 从宿主挪来）。
@@ -49,7 +49,7 @@ impl Wire {
     pub fn new(out: mpsc::Sender<Message>, timeout: Duration, avatars: (String, String)) -> Wire {
         Wire {
             out,
-            calls: Calls::new(timeout),
+            calls: Arc::new(Calls::new(timeout)),
             implementation: OnceLock::new(),
             avatars,
             listen: None,
@@ -119,9 +119,18 @@ impl Link for Wire {
             Outgoing::Upload { .. } => "file_id",
             _ => "message_id",
         };
+        // 语音带不了引用和 @（施工 I-315）：发成了以后紧跟着补一条只有引用和 @ 的；语音没发成的不补（不留一个孤零零的 @）。
+        let after = match outgoing {
+            Outgoing::Voice { lead, .. } => lead_only_to(to.clone(), lead),
+            _ => None,
+        };
         let (action, params) = match outgoing {
             Outgoing::Text { text, lead } => message_to(to, text, lead),
-            Outgoing::Image { file, sticker } => image_to(to, file, sticker),
+            Outgoing::Image {
+                file,
+                sticker,
+                lead,
+            } => image_to(to, file, sticker, lead),
             Outgoing::Picture { file, lead } => picture_to(to, file, lead),
             Outgoing::Forward {
                 bot,
@@ -133,11 +142,18 @@ impl Link for Wire {
         };
         Box::pin(async move {
             let pending = self.calls.begin(&self.out, action, params).await?;
+            let (calls, out) = (Arc::clone(&self.calls), self.out.clone());
             let sent: chat::Pending = Box::pin(async move {
                 let reply = match wait {
                     Some(wait) => pending.wait_for(wait).await?,
                     None => pending.wait().await?,
                 };
+                if let Some((action, params)) = after
+                    && let Err(error) = calls.call(&out, action, params).await
+                {
+                    // 补的那一条没发成不算语音没发成：记一行，照语音的编号交回。
+                    tracing::warn!(target: miyu_im::TARGET, error = ?error, "lead after voice not sent");
+                }
                 Ok(message_id(&reply["data"][id]))
             });
             Ok(sent)

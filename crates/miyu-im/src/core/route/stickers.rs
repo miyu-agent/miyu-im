@@ -22,7 +22,6 @@ use super::Route;
 use super::sending::{Body, Image, Piece, What};
 use super::shown::read;
 use crate::TARGET;
-use crate::chat::Lead;
 use crate::core::{Gone, reason};
 
 /// 没发出去那一块事实的 `kind`（同展示）。
@@ -101,6 +100,11 @@ impl Route {
             return Ok(());
         }
         let turn = raw["turn"].as_u64().unwrap_or_default();
+        // 她这一轮先指定了引用、@ 的（施工 I-315）：发出去的头一样带上、用掉（以前只有她说的字带，只发语音、表情包的就丢了）。
+        let Some(lead) = self.media_lead(session, line, turn) else {
+            return Ok(());
+        };
+        let mut lead = Some(lead);
         for one in sent {
             let mut image = Image {
                 line: line.to_string(),
@@ -122,7 +126,7 @@ impl Route {
             let piece = Piece {
                 what: What::Image(Box::new(image)),
                 text: String::new(),
-                lead: Lead::default(),
+                lead: lead.take().unwrap_or_default(),
                 body: Body::Text,
                 pause: Duration::ZERO,
                 aimed: None,
