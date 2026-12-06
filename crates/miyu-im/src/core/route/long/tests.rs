@@ -73,11 +73,23 @@ fn a_platform_without_forwards_splits_instead() {
     // 施工 I-82：发不了合并转发的平台照拆，别的照规则。
     let text = "长".repeat(400);
     let forward = params(LongText::Forward, 300);
-    assert_eq!(long_text(true, &forward, &text), Some(LongText::Forward));
-    assert_eq!(long_text(false, &forward, &text), Some(LongText::Split));
+    assert_eq!(
+        long_text((true, false), &forward, &text),
+        Some(LongText::Forward)
+    );
+    assert_eq!(
+        long_text((false, false), &forward, &text),
+        Some(LongText::Split)
+    );
     let image = params(LongText::Image, 300);
-    assert_eq!(long_text(false, &image, &text), Some(LongText::Image));
-    assert_eq!(long_text(false, &forward, "短"), None);
+    assert_eq!(
+        long_text((false, false), &image, &text),
+        Some(LongText::Image)
+    );
+    assert_eq!(long_text((false, false), &forward, "短"), None);
+    // 施工 I-307：平台自己画 Markdown 的（Discord）长文不转成图、不合并转发。
+    assert_eq!(long_text((true, true), &forward, &text), None);
+    assert_eq!(long_text((false, true), &image, &text), None);
 }
 
 #[test]
