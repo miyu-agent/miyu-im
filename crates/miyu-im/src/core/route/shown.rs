@@ -239,10 +239,13 @@ async fn deliver(job: &Job) -> Result<Option<String>, (&'static str, String)> {
             format!("base64://{}", STANDARD.encode(bytes))
         }
     };
+    // 她给人看的图（`show`）不带引用、@：那是另一条路，她指定的照旧留给她说的字、她发的表情包和语音（施工 I-315）。
+    let lead = crate::chat::Lead::default();
     let outgoing = match job.file.is_image() {
         true => Outgoing::Image {
             file: &file,
             sticker: false,
+            lead: &lead,
         },
         false => Outgoing::Upload {
             file: &file,

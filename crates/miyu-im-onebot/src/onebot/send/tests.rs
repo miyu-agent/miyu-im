@@ -4,7 +4,7 @@
 use miyu_im::chat::Id;
 use serde_json::json;
 
-use super::{forward_to, picture_to};
+use super::{forward_to, image_to, lead_only_to, picture_to};
 use miyu_im::chat::{Lead, To};
 
 #[test]
@@ -51,4 +51,54 @@ fn a_forward_is_one_node_per_piece() {
         params,
         json!({"user_id": 9, "messages": [{"type": "node", "data": {"user_id": "42", "nickname": "米尤", "content": [{"type": "text", "data": {"text": "甲"}}]}}]})
     );
+}
+
+#[test]
+fn a_sticker_carries_the_quote_and_a_voice_gets_a_follow_up_with_only_the_lead() {
+    // 施工 I-315：她引用以后只发表情包的，引用和 @ 在图前面、同一条消息。
+    let lead = Lead {
+        reply: Some("77".into()),
+        at: Some("1001".into()),
+        more: Vec::new(),
+        answers: None,
+    };
+    let (_, params) = image_to(To::Group(Id::from(5)), "base64://AA==", true, &lead);
+    assert_eq!(
+        params["message"],
+        json!([
+            {"type": "reply", "data": {"id": "77"}},
+            {"type": "at", "data": {"qq": "1001"}},
+            {"type": "text", "data": {"text": " "}},
+            {"type": "image", "data": {"file": "base64://AA==", "sub_type": 1, "subType": 1}},
+        ])
+    );
+    let (_, params) = image_to(
+        To::Group(Id::from(5)),
+        "base64://AA==",
+        false,
+        &Lead::default(),
+    );
+    assert_eq!(
+        params["message"],
+        json!([{"type": "image", "data": {"file": "base64://AA=="}}]),
+        "没指定的照旧只有图"
+    );
+    // 语音后面补的那一条：只有引用段、@ 段。
+    let (action, params) = lead_only_to(To::Group(Id::from(5)), &lead).expect("有 @，补");
+    assert_eq!(action, "send_group_msg");
+    assert_eq!(
+        params["message"],
+        json!([
+            {"type": "reply", "data": {"id": "77"}},
+            {"type": "at", "data": {"qq": "1001"}},
+            {"type": "text", "data": {"text": " "}},
+        ])
+    );
+    // 一个 @ 都没有的不补：只有引用段的消息没有内容。
+    let only_quote = Lead {
+        reply: Some("77".into()),
+        ..Lead::default()
+    };
+    assert!(lead_only_to(To::Group(Id::from(5)), &only_quote).is_none());
+    assert!(lead_only_to(To::Group(Id::from(5)), &Lead::default()).is_none());
 }

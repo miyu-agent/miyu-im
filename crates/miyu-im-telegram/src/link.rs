@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use miyu_im::chat::{
-    CallError, Fetch, Fetched, Id, Implementation, Link, Located, Member, MenuItem, Outgoing,
+    CallError, Fetch, Fetched, Id, Implementation, Lead, Link, Located, Member, MenuItem, Outgoing,
     Pending, Reply, To,
 };
 
@@ -59,6 +59,16 @@ impl Bot {
     }
 }
 
+impl Bot {
+    /// `lead` 要 @ 的人写成图、语音的说明：照发字的拼法拼一段（只要 @，没有字）；一个都不 @ 的是空的。
+    fn caption(&self, lead: &Lead) -> Option<(String, Vec<Value>)> {
+        parts("", lead, &self.known, CAPTION)
+            .into_iter()
+            .next()
+            .filter(|(text, _)| !text.trim().is_empty())
+    }
+}
+
 /// 发到哪个聊天：私聊的对方、群，照号。
 fn chat(to: &To) -> &Id {
     match to {
@@ -80,21 +90,28 @@ impl Link for Bot {
                 Ok(Body::Text(parts(text, lead, &self.known, LIMIT))),
                 quoted(lead),
             ),
-            Outgoing::Image { file, .. } => (upload(Upload::image(file, None)), None),
-            Outgoing::Picture { file, lead } => {
-                // @ 写进图的说明：照发字的拼法拼一段（只要 @，没有字）。
-                let caption = parts("", lead, &self.known, CAPTION)
-                    .into_iter()
-                    .next()
-                    .filter(|(text, _)| !text.trim().is_empty());
-                (upload(Upload::image(file, caption)), quoted(lead))
-            }
+            // 她先指定了引用、@ 的（施工 I-315）：图、语音自己带得了，同长文画成的图（引用照 `reply_parameters`，@ 写进说明）。
+            Outgoing::Image { file, lead, .. } => (
+                upload(Upload::image(file, self.caption(lead))),
+                quoted(lead),
+            ),
+            Outgoing::Picture { file, lead } => (
+                upload(Upload::image(file, self.caption(lead))),
+                quoted(lead),
+            ),
             Outgoing::Upload { file, name } => (upload(Upload::document(file, name)), None),
             Outgoing::Voice {
                 file,
                 media_type,
                 name,
-            } => (upload(Upload::voice(file, media_type, name)), None),
+                lead,
+            } => {
+                let voice = Upload::voice(file, media_type, name).map(|mut voice| {
+                    voice.caption = self.caption(lead);
+                    voice
+                });
+                (upload(voice), quoted(lead))
+            }
             Outgoing::Forward { .. } => return Box::pin(async { Err(CallError::Unsupported) }),
         };
         let body = match body {

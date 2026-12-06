@@ -203,3 +203,44 @@ async fn a_sticker_reaches_the_admins_private_chat() {
     assert!(!log.contains("image not sent"), "{log}");
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn a_quote_before_a_sticker_rides_on_the_sticker_and_her_words_do_not_quote_again() {
+    // 施工 I-315：她引用了一条、再发表情包的，引用和 @ 跟表情包同一条消息（以前只有她说的字带，只发表情包的就丢了）；后面说的字
+    // 不再引用、@ 一遍。
+    let path = picture();
+    let args = vec![format!("sticker:{}", path.display())];
+    let install =
+        move |root: &miyu_store::root::DataRoot| install_with(root, "stickers", &args, &["tools"]);
+    let script = Script::new([
+        Play::calls(&[("qq_quote", r#"{"msg":"1"}"#)]),
+        Play::calls(&[("sticker", "{}")]),
+        Play::Says("看这个"),
+    ]);
+    let (home, mut napcat, _) = started_installed(&script, "", MEMBERS, install).await;
+    until_provided(&home).await;
+    let words = json!([at(BOT), plain(" 来个表情")]);
+    napcat.stock_message(
+        1,
+        json!({"message_type": "group", "group_id": GROUP, "user_id": ADMIN, "message": words.clone()}),
+    );
+    napcat.send(group_frame(GROUP, ADMIN, 1, words, ("老板", "boss")));
+    let sticker = napcat.group_message(GROUP).await;
+    assert_eq!(
+        sticker[..3],
+        [
+            json!({"type": "reply", "data": {"id": "1"}}),
+            json!({"type": "at", "data": {"qq": ADMIN.to_string()}}),
+            json!({"type": "text", "data": {"text": " "}}),
+        ],
+        "{sticker:?}"
+    );
+    is_the_sticker(&sticker[3..]);
+    let words = napcat.group_message(GROUP).await;
+    assert_eq!(
+        words,
+        [json!({"type": "text", "data": {"text": "看这个"}})],
+        "字不再引用、@ 一遍"
+    );
+    stopped(home).await;
+}

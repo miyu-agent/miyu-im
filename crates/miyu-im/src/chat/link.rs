@@ -49,12 +49,15 @@ pub enum Outgoing<'a> {
         /// 带的引用和 @。
         lead: &'a Lead,
     },
-    /// 一张图（`file` 写成 `base64://…`）；`sticker` 的当表情包发（施工 O-51）。
+    /// 一张图（`file` 写成 `base64://…`）；`sticker` 的当表情包发（施工 O-51）。她先指定了引用、@ 的（施工 I-315）带在 `lead` 里，
+    /// 和图同一条消息；没指定的是空的。
     Image {
         /// 图。
         file: &'a str,
         /// 当表情包发。
         sticker: bool,
+        /// 带的引用和 @。
+        lead: &'a Lead,
     },
     /// 长文画成的一页（施工 O-59 上）：先是 `lead` 要带的引用和 @，再是图，同一条消息。
     Picture {
@@ -81,7 +84,8 @@ pub enum Outgoing<'a> {
     },
     /// 一段她说的话合成的语音（施工 I-250，核心 SD-1：工具结果 `sent` 里 `voice: true` 的那一段）：平台照自己的语音消息发（QQ 的
     /// 语音段、Telegram 的 `sendVoice`），不是文件。`file` 写成 `base64://…`，`media_type` 是音频的格式（`audio/mpeg`……），
-    /// 文件名 `name`（照文件发的平台用）。
+    /// 文件名 `name`（照文件发的平台用）。她先指定了引用、@ 的（施工 I-315）带在 `lead` 里：语音自己带得了的平台（Telegram）带在
+    /// 语音那一条上，带不了的（QQ 的语音只能单独发）语音发成了以后紧跟着补一条只有引用和 @ 的。
     Voice {
         /// 音频。
         file: &'a str,
@@ -89,6 +93,8 @@ pub enum Outgoing<'a> {
         media_type: &'a str,
         /// 文件名。
         name: &'a str,
+        /// 带的引用和 @。
+        lead: &'a Lead,
     },
 }
 

@@ -34,7 +34,7 @@ pub use members::{
 };
 pub use miyu_im::chat::{Event, Id, Lead, Platform, Posted, Recall, To};
 pub use segments::{FORWARD, Fetch, Forwarded, Media, MediaKind, Piece, Segments, segments};
-pub use send::{forward_to, image_to, message_to, picture_to, voice_to};
+pub use send::{forward_to, image_to, lead_only_to, message_to, picture_to, voice_to};
 pub use text::text_of;
 pub use wire::Wire;
 
