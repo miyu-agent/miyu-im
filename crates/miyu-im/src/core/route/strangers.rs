@@ -65,8 +65,10 @@ impl Route {
         let Some(clock) = applied::clock() else {
             return Outcome::RecordOnly(miyu_chat::Why::NotAllowed);
         };
+        // 带上上一层（施工 I-309）：服务器的卡片管它的频道。
+        let placed = self.platforms.placed(venue);
         let loaded = self.rules.current(std::time::Instant::now());
-        let applied = loaded.at(venue);
+        let applied = loaded.at(&placed);
         let (rate, sleep, allow) = match gating {
             Gating::Stranger => (true, true, applied::allow(&applied)),
             Gating::Listed { rate, sleep } => (rate, sleep, None),

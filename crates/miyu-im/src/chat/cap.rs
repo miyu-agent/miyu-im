@@ -30,10 +30,12 @@ pub enum Cap {
     Raw,
     /// 斜杠命令菜单（施工 I-183 下上，`Link::menu`）：号连上时宿主才去问命令和主人。
     Menu,
+    /// 平台自己画 Markdown（施工 I-307，设计 14 第 3.4 节，Discord）：长文不转成图、不合并转发，照原样交驱动拆条。
+    Markdown,
 }
 
 /// 每一样，照先后。
-pub const CAPS: [Cap; 13] = [
+pub const CAPS: [Cap; 14] = [
     Cap::Recall,
     Cap::Mute,
     Cap::Poke,
@@ -47,6 +49,7 @@ pub const CAPS: [Cap; 13] = [
     Cap::Befriend,
     Cap::Raw,
     Cap::Menu,
+    Cap::Markdown,
 ];
 
 impl Cap {
@@ -66,6 +69,7 @@ impl Cap {
             Cap::Befriend => "befriend",
             Cap::Raw => "raw",
             Cap::Menu => "menu",
+            Cap::Markdown => "markdown",
         }
     }
 

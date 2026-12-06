@@ -55,6 +55,8 @@ struct State {
     live: Option<mpsc::UnboundedSender<Order>>,
     /// 发出去的序号。
     seq: u64,
+    /// 经 REST 发了几条消息。
+    sent: u64,
 }
 
 /// 一个跑着的假 Discord。
@@ -111,6 +113,34 @@ impl FakeDiscord {
     /// 到现在的 REST 调用：方法、路径、参数。
     pub fn calls(&self) -> Vec<(String, String, Value)> {
         self.lock().calls.clone()
+    }
+
+    /// 到现在经 REST 发的消息：发到哪个频道、参数。
+    pub fn messages(&self) -> Vec<(String, Value)> {
+        self.calls()
+            .into_iter()
+            .filter(|(method, path, _)| method == "POST" && path.ends_with("/messages"))
+            .filter_map(|(_, path, body)| {
+                let channel = path.strip_prefix("/channels/")?.strip_suffix("/messages")?;
+                Some((channel.to_string(), body))
+            })
+            .collect()
+    }
+
+    /// 等到经 REST 发了第 `count` 条消息（最多 30 秒）：交回那一条发到哪个频道、参数。
+    pub async fn until_message(&self, count: usize) -> (String, Value) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(found) = self.messages().into_iter().nth(count.saturating_sub(1)) {
+                return found;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "等不到第 {count} 条消息：{:?}",
+                self.calls()
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Gateway 到现在收到的帧。
@@ -210,6 +240,15 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
                     "approximate_guild_count": 2,
                 }),
                 ("GET", "/gateway/bot") => json!({"url": fake.gateway, "shards": 1}),
+                // 开私聊频道（施工 I-307）：号照对方的号编。
+                ("POST", "/users/@me/channels") => {
+                    json!({"id": format!("77{}", state.calls.len()), "type": 1})
+                }
+                // 发消息：回一条带编号的（从 9000000000000000001 数）。
+                ("POST", path) if path.starts_with("/channels/") && path.ends_with("/messages") => {
+                    state.sent += 1;
+                    json!({"id": (9_000_000_000_000_000_000u64 + state.sent).to_string()})
+                }
                 _ => json!({}),
             };
             (200, reply)

@@ -30,6 +30,9 @@ const BAD_PLATFORM: &str =
 /// 号不合写法时的原因。
 const BAD_NUMBER: &str = "the number must not be empty or have spaces or control characters";
 
+/// 上一层不合写法时的原因（im 施工 I-309）：同号的规矩，只有群有上一层。
+const BAD_UPPER: &str = "the upper level must be a number and belongs to a group";
+
 /// 机器人号不合写法时的原因：和号一样，还不能有 `:`、不能正好是 `group`、`private`（和不带机器人号的写法分不开）。
 const BAD_BOT: &str = "the bot must be a number without colons and not group or private";
 
@@ -42,7 +45,9 @@ const PRIVATE: &str = "private";
 /// 一个场所：通讯平台上的一个群或者一个私聊（`18-通讯平台.md` 第四节）。桥照驱动报上来的用 [`Venue::new`] 造。
 ///
 /// 几格私有，只能经 [`Venue::new`] 造（[`Venue::parse`] 也经它）：造得出的平台、号都合写法，编号拼好了。
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// 两个场所一不一样只照编号比：上一层（[`Venue::within`]）是套规则时带上的，不是场所的一部分。
+#[derive(Debug, Clone)]
 pub struct Venue {
     /// 平台，例如 `qq`：和规则的 `match.platform` 照字比。
     platform: String,
@@ -55,7 +60,18 @@ pub struct Venue {
     number: String,
     /// 场所编号：造的时候由上面三格拼好。
     id: VenueId,
+    /// 群的上一层（im 施工 I-309，设计 14 第 3.2 节：Discord 的频道在哪个服务器里）：驱动答的，套规则时带上（[`Venue::within`]）；
+    /// 不拼进编号，没有上一层的平台、没带的是空的。
+    upper: Option<String>,
 }
+
+impl PartialEq for Venue {
+    fn eq(&self, other: &Venue) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Venue {}
 
 /// 场所是群还是私聊。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +118,7 @@ impl Venue {
             kind,
             number: number.to_string(),
             id: VenueId::parse(&text)?,
+            upper: None,
         })
     }
 
@@ -131,6 +148,7 @@ impl Venue {
             kind,
             number: number.to_string(),
             id: VenueId::parse(&text)?,
+            upper: None,
         })
     }
 
@@ -152,6 +170,29 @@ impl Venue {
     /// 平台里的编号：群是群号，私聊是对方的号，不带平台前缀。
     pub fn number(&self) -> &str {
         &self.number
+    }
+
+    /// 带上这个群的上一层 `upper`（im 施工 I-309）：规则里 `group` 写着上一层的，也管这个群，只是排在写着这个群自己的规则下面；
+    /// `not_group` 写着上一层的同样排开它（[`Rules::resolve`](super::Rules::resolve)）。编号不变。
+    ///
+    /// # Errors
+    ///
+    /// 私聊没有上一层；`upper` 不合号的写法（不空，没有空白和控制字符）。
+    pub fn within(mut self, upper: &str) -> Result<Venue, FormatError> {
+        if self.kind != VenueKind::Group || !forms::id(upper) {
+            return Err(FormatError {
+                what: VENUE,
+                text: got(upper),
+                why: BAD_UPPER,
+            });
+        }
+        self.upper = Some(upper.to_string());
+        Ok(self)
+    }
+
+    /// 群的上一层（[`Venue::within`]）：没带的是空的。
+    pub fn upper(&self) -> Option<&str> {
+        self.upper.as_deref()
     }
 
     /// 这个场所的编号：`<平台>:<机器人号>:<种类>:<号>`，老写法是 `<平台>:<种类>:<号>`（第七条第 1 条）。造的时候拼好、查过，

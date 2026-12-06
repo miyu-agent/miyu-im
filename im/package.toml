@@ -40,7 +40,7 @@ capabilities = ["tools", "sessions.drive", "act_for_external", "events.read", "e
 # 几个，登记的工具就都得列在某一个里，不然核心整批不收（核心 T-2）；功能编号带 `im-`，免得和别的包的撞。
 [connection]
 # 接几个平台（核心 IM-3，施工 I-183 中上）：OneBot 是 qq，Telegram 是 tg；平台专用的工具照名字前缀只给那个平台的群和私聊。
-platform = ["qq", "tg"]
+platform = ["qq", "tg", "dc"]
 
 [features.im-send]
 name = { en = "Send messages and files", zh = "发消息和文件", ja = "メッセージとファイルを送る" }
