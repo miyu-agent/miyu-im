@@ -289,10 +289,17 @@ fn only_placeholders_and_blanks_are_wordless() {
     let image = json!({"type": "image", "data": {"file": "a.jpg"}});
     let forward = json!({"type": "forward", "data": {"id": "fw"}});
     let card = json!({"type": "json", "data": {"data": "{}"}});
+    // 施工 I-316：读得出标题的卡片写成 `[card: …]`，照样是占位：别人分享了一张卡片，不算他说了字。
+    let shared = json!({"type": "json", "data": {"data": r#"{"meta":{"news":{"title":"标题","tag":"来源"}}}"#}});
+    assert_eq!(
+        segments(&json!([shared])).pieces,
+        [Piece::Text("[card: 来源 | 标题]".to_string())]
+    );
     for message in [
         json!([image]),
         json!([forward]),
         json!([card]),
+        json!([shared]),
         json!([forward, {"type": "text", "data": {"text": " \n"}}, card, image]),
         json!([{"type": "face", "data": {"id": "14"}}]),
         json!(""),
@@ -303,6 +310,7 @@ fn only_placeholders_and_blanks_are_wordless() {
     for message in [
         json!([image, {"type": "text", "data": {"text": "看"}}]),
         json!([forward, {"type": "text", "data": {"text": "[forward] 这个"}}]),
+        json!([shared, {"type": "text", "data": {"text": "看这个"}}]),
         json!([{"type": "at", "data": {"qq": "20002"}}, image]),
         json!("在吗"),
     ] {

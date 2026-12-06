@@ -5,11 +5,13 @@
 /// O-34 以前造的会话只看得到它。
 pub const FORWARD: &str = "[forward]";
 
-/// 卡片（`json`、`xml` 段）的占位，同 [`FORWARD`]。
+/// 卡片（`json`、`xml` 段）的占位，同 [`FORWARD`]。读得出标题、简介这些的驱动写成 `[card: …]`（施工 I-316）。
 pub const CARD: &str = "[card]";
 
-/// 桥写进正文的占位：只有它们的消息没有字（[`Segments::wordless`]，施工 O-37）。
-const PLACEHOLDERS: [&str; 2] = [FORWARD, CARD];
+/// 一段字是不是卡片的占位：正好是 [`CARD`]，或者 `[card: ` 开头、`]` 结尾（施工 I-316：带着读出来的标题、简介、链接的）。
+fn card(text: &str) -> bool {
+    text == CARD || (text.starts_with("[card: ") && text.ends_with(']'))
+}
 
 /// 一条消息认出来的段。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -103,10 +105,11 @@ impl Segments {
     /// 没有字（施工 O-37，`onebot.md`「施工时定的」第 79 条）：正文的每一块都是空白或者占位（`[forward]`、`[card]`），没有 @；
     /// 带没带东西、带的什么都不看。没有字的原来不算刚说过话（`core/route/called.rs` 填进 `Facts::textless`；施工 I-164 起算了）。
     ///
-    /// 占位照「一段字正好是它」认：人自己打的一段字正好是 `[card]` 的也当没有字，分不开，也很少见（「施工时定的」第 221 条）。
+    /// 占位照「一段字正好是它」认：人自己打的一段字正好是 `[card]` 的也当没有字，分不开，也很少见（「施工时定的」第 221 条）。带着
+    /// 标题、简介的卡片（`[card: …]`，施工 I-316）照样是占位：别人分享了一张卡片，不算他说了字。
     pub fn wordless(&self) -> bool {
         self.pieces.iter().all(|piece| match piece {
-            Piece::Text(text) => text.trim().is_empty() || PLACEHOLDERS.contains(&text.as_str()),
+            Piece::Text(text) => text.trim().is_empty() || text == FORWARD || card(text),
             Piece::At(_) => false,
         })
     }
