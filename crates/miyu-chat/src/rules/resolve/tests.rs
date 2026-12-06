@@ -309,3 +309,105 @@ fn a_not_bot_condition_spares_only_those_bots() {
         "空列表什么都不排"
     );
 }
+
+/// 群 `number` 带上上一层 `upper`（im 施工 I-309：Discord 的频道在服务器里）。
+fn within(number: &str, upper: &str) -> Venue {
+    group(number).within(upper).expect("造得出")
+}
+
+#[test]
+fn a_rule_naming_the_upper_level_covers_the_groups_within_it() {
+    // im 施工 I-309：服务器的卡片管它所有的频道；没带上一层的（QQ 的群）照旧只认自己的号。
+    let files = allow_when("match = { group = [900] }");
+    assert!(matches(&files, &within("1", "900")));
+    assert!(!matches(&files, &within("1", "901")), "别的服务器的不配");
+    assert!(!matches(&files, &group("1")), "没带上一层的照旧");
+    let files = allow_when("match = { group = [900], platform = \"tg\" }");
+    assert!(!matches(&files, &within("1", "900")), "别的条件照旧要满足");
+    let files = allow_when("match = { kind = \"group\" }");
+    assert!(matches(&files, &within("1", "900")));
+}
+
+#[test]
+fn a_not_group_naming_the_upper_level_spares_the_groups_within_it() {
+    // 服务器在名单里，它的频道就不是「其他群」。
+    let files = allow_when("match = { kind = \"group\", not_group = [900] }");
+    assert!(!matches(&files, &within("1", "900")));
+    assert!(matches(&files, &within("1", "901")));
+    assert!(matches(&files, &group("1")), "没带上一层的照旧");
+}
+
+#[test]
+fn the_group_itself_overrides_its_upper_level_whatever_the_file_order() {
+    // 频道的号排在服务器的号前面、后面都一样：写着频道的盖过写着服务器的，没写的项照服务器的。
+    for (channel, server) in [("1", "900"), ("950", "900")] {
+        let files = [
+            system(
+                &format!("70-g-{server}.toml"),
+                &format!(
+                    "[[rule]]\nmatch = {{ group = [{server}] }}\npersona = \"server\"\nrate = \"1/60s\"\n"
+                ),
+            ),
+            system(
+                &format!("70-g-{channel}.toml"),
+                &format!("[[rule]]\nmatch = {{ group = [{channel}] }}\npersona = \"channel\"\n"),
+            ),
+        ];
+        let venue = within(channel, server);
+        assert_eq!(
+            value(&files, &venue, "persona"),
+            Some(text("channel")),
+            "{channel}"
+        );
+        assert_eq!(
+            value(&files, &venue, "rate"),
+            Some(text("1/60s")),
+            "{channel}"
+        );
+        let resolved = rules(&files).resolve(&venue);
+        assert_eq!(
+            resolved.entries["rate"].origin.file,
+            format!("70-g-{server}.toml")
+        );
+        // 同一个服务器里别的频道照服务器的。
+        let sibling = within("7", server);
+        assert_eq!(value(&files, &sibling, "persona"), Some(text("server")));
+    }
+}
+
+#[test]
+fn rules_naming_no_group_keep_their_place_around_the_upper_level() {
+    // 照上一层配上的挪到头一条写着这个群的规则前面，不挪过别的规则：中间那条不分群的照旧盖过它。
+    let files = [system(
+        "a.toml",
+        "[[rule]]\nmatch = { group = [1] }\nsleep = \"off\"\n\n\
+         [[rule]]\nmatch = { kind = \"group\" }\npersona = \"every\"\n\n\
+         [[rule]]\nmatch = { group = [900] }\npersona = \"server\"\nsleep = \"01:00-02:00\"\n",
+    )];
+    let venue = within("1", "900");
+    assert_eq!(value(&files, &venue, "persona"), Some(text("every")));
+    assert_eq!(value(&files, &venue, "sleep"), Some(text("off")));
+    // 没有写着这个群的规则的，照文件的先后。
+    assert_eq!(
+        value(&files, &within("2", "900"), "persona"),
+        Some(text("server"))
+    );
+}
+
+#[test]
+fn only_groups_have_an_upper_level_and_it_is_not_part_of_the_venue() {
+    assert!(private("1").within("900").is_err());
+    assert!(group("1").within("").is_err());
+    let venue = within("1", "900");
+    assert_eq!(venue.upper(), Some("900"));
+    assert_eq!(venue.id().as_str(), "qq:group:1", "编号不变");
+    assert_eq!(venue, group("1"), "一不一样只照编号比");
+    assert_eq!(group("1").upper(), None);
+}
+
+#[test]
+fn a_rule_naming_the_upper_level_still_spares_the_groups_it_excludes() {
+    let files = allow_when("match = { group = [900], not_group = [1] }");
+    assert!(!matches(&files, &within("1", "900")), "排开的频道照旧排开");
+    assert!(matches(&files, &within("2", "900")));
+}

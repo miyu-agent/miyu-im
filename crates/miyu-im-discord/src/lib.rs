@@ -3,15 +3,19 @@
 //! Telegram 一起交给宿主。
 //!
 //! 骨架（I-306）：认出机器人（`GET /users/@me`）、后台开没开读消息内容、连 Gateway（报到、心跳、续接、重连、关闭码）、登记进宿主、
-//! 限流、代理、状态、查令牌。收发消息随 I-307，页面 I-308，服务器的卡片 I-309，工具 I-310，图和文件 I-311，贴表情、撤回 I-312，
+//! 限流、代理、状态、查令牌。I-307 收发字（频道、子区、私聊、引用、@、拆条、Markdown 原样发）。页面 I-308，服务器的卡片 I-309，工具 I-310，图和文件 I-311，贴表情、撤回 I-312，
 //! 补拉、正在输入 I-313（设计 14 第五节）。
 
 mod bot;
+mod content;
 mod gateway;
+mod known;
 mod link;
 mod probe;
+mod receive;
 mod rest;
 mod running;
+mod send;
 mod session;
 pub mod settings;
 mod socket;
@@ -37,8 +41,8 @@ impl Driver for Discord {
     }
 
     fn caps(&self) -> &'static [Cap] {
-        // 骨架还什么都做不了；随后面几步加（设计 14 第五节）。
-        &[]
+        // Markdown 原样发、长文不画图（I-307）；别的随后面几步加（设计 14 第五节）。
+        &[Cap::Markdown]
     }
 
     fn settings(&self) -> &'static [&'static str] {

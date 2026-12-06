@@ -43,9 +43,10 @@ async fn a_bot_connects_identifies_and_keeps_its_heart_beating() {
     let identify = fake.until_heard(0, |frame| frame["op"] == 2).await;
     assert_eq!(identify["d"]["intents"], BASE | CONTENT, "{identify}");
     assert_eq!(identify["d"]["properties"]["browser"], "miyu-im");
-    // 心跳带着最近收到的序号（`READY` 是第 1 件）。
-    let beat = fake.until_heard(0, |frame| frame["op"] == 1).await;
-    assert_eq!(beat, json!({"op": 1, "d": 1}));
+    // 心跳带着最近收到的序号（`READY` 是第 1 件）。头一次心跳的时刻是错开的，可能比 `READY` 早、带的是空的（施工 I-317：原来
+    // 断言头一次就带 1，慢机器上偶发红），所以等到带着 1 的那一次。
+    fake.until_heard(0, |frame| frame["op"] == 1 && frame["d"] == 1)
+        .await;
     home.stop_extensions().await;
 }
 

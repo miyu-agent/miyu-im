@@ -44,9 +44,15 @@ pub(super) fn wants(params: &Params, text: &str) -> Option<LongText> {
         .then_some(params.long_text)
 }
 
-/// 长文 `text` 怎么发：照规则（[`wants`]），平台发不了合并转发（`forward` 是假）的照拆（施工 I-82：照驱动报的能力先查）。
-pub(super) fn long_text(forward: bool, params: &Params, text: &str) -> Option<LongText> {
+/// 长文 `text` 怎么发：照规则（[`wants`]），平台发不了合并转发（`forward` 是假）的照拆（施工 I-82：照驱动报的能力先查）；平台自己画
+/// Markdown 的（`markdown`，施工 I-307：Discord）不转成图、不合并转发，交回空的（照原样交驱动拆条）。
+pub(super) fn long_text(
+    (forward, markdown): (bool, bool),
+    params: &Params,
+    text: &str,
+) -> Option<LongText> {
     match wants(params, text) {
+        _ if markdown => None,
         Some(LongText::Forward) if !forward => Some(LongText::Split),
         other => other,
     }
@@ -60,7 +66,8 @@ impl Route {
         params: &Params,
         text: &str,
     ) -> Option<LongText> {
-        long_text(self.platforms.can(platform, Cap::Forward), params, text)
+        let can = |cap| self.platforms.can(platform, cap);
+        long_text((can(Cap::Forward), can(Cap::Markdown)), params, text)
     }
 }
 

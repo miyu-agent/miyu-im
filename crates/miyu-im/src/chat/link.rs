@@ -367,6 +367,17 @@ pub trait Link: Send + Sync + fmt::Debug {
         None
     }
 
+    /// 群 `group` 在哪个上一层里（施工 I-309，设计 14 第 3.2 节：Discord 的频道在哪个服务器里，子区照它所属的频道）：宿主照它让
+    /// 上一层的卡片管这个群（写着这个群自己的卡片盖过它）。同步答，照驱动自己记着的频道表，不现去问平台；没记的、平台没有上一层的
+    /// 是空的（QQ、Telegram）。
+    ///
+    /// 驱动要保证：交给宿主的消息、通知，它所在的群的上一层在交出去以前已经记下（消息自己带着的，例如 Discord 的 `guild_id`，先记
+    /// 再交），宿主判这一条时问得到；断线重连不清表。
+    fn within(&self, group: &Id) -> Option<Id> {
+        let _ = group;
+        None
+    }
+
     /// 对端是哪个实现：还没问到的是空的。
     fn implementation(&self) -> Option<Implementation>;
 

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use miyu_chat::Venue;
+use miyu_chat::{Venue, VenueKind};
 use serde_json::Value;
 
 use super::{Bots, Cap, Id, Link, Platform};
@@ -87,6 +87,21 @@ impl Platforms {
     /// 平台 `platform` 上号 `bot` 现在的连接。
     pub fn link(&self, platform: Platform, bot: &Id) -> Option<Arc<dyn Link>> {
         self.bots(platform).get(bot)
+    }
+
+    /// 场所 `venue` 带上它的上一层（施工 I-309，设计 14 第 3.2 节：Discord 的频道在哪个服务器里），套规则、看名单以前用：照收发它的
+    /// 那个号的连接问（[`Link::within`]，驱动同步答自己记着的）。私聊、没带机器人号的、没挂的平台、号没连着的、驱动答没有的照原样。
+    pub fn placed(&self, venue: &Venue) -> Venue {
+        let upper = (venue.kind() == VenueKind::Group)
+            .then(|| {
+                let platform = self.named(venue.platform())?;
+                let link = self.link(platform, &Id::new(venue.bot()?)?)?;
+                link.within(&Id::new(venue.number())?)
+            })
+            .flatten();
+        upper
+            .and_then(|upper| venue.clone().within(upper.as_str()).ok())
+            .unwrap_or_else(|| venue.clone())
     }
 
     /// 在平台 `platform` 上经哪个号发：`bot` 写了、连着的照它；不然退回这个平台连着的号里最小的那一个，不跨平台（施工 I-70 上）。

@@ -2,7 +2,8 @@
 //! 一律当断了。驱动的集成测试里假的第二个平台也用它（施工 I-70 中上，特性 `fake` 打开；宿主不因它多依赖什么）：发一句字也进队。
 
 use crate::chat::Id;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -65,12 +66,15 @@ impl Asked {
 #[derive(Debug)]
 pub struct Fake {
     asked: mpsc::Sender<Asked>,
+    /// 群 → 它的上一层（施工 I-309，[`Fake::set_within`]）：[`Link::within`] 照它答。
+    uppers: Mutex<HashMap<Id, Id>>,
 }
 
 /// 一条假连接和它收到的要做的事。
 pub fn fake() -> (Arc<Fake>, mpsc::Receiver<Asked>) {
     let (asked, received) = mpsc::channel(8);
-    (Arc::new(Fake { asked }), received)
+    let uppers = Mutex::default();
+    (Arc::new(Fake { asked, uppers }), received)
 }
 
 /// 收到的下一件：钟停着，一直没有的，过一小时（停住的钟上的）就算没有，不卡住。
@@ -86,6 +90,14 @@ pub async fn next(received: &mut mpsc::Receiver<Asked>) -> Asked {
 }
 
 impl Fake {
+    /// 记下群 `group` 在上一层 `upper` 里（施工 I-309：假的 Discord 频道表）。
+    pub fn set_within(&self, group: Id, upper: Id) {
+        self.uppers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(group, upper);
+    }
+
     /// 放进队，等答。
     fn ask(&self, did: Did) -> Reply<'_, ()> {
         Box::pin(async move {
@@ -189,6 +201,13 @@ impl Link for Fake {
     }
     fn nickname(&self) -> Reply<'_, Option<String>> {
         closed()
+    }
+    fn within(&self, group: &Id) -> Option<Id> {
+        self.uppers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(group)
+            .cloned()
     }
     fn implementation(&self) -> Option<Implementation> {
         None

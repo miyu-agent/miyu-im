@@ -210,15 +210,19 @@ pub async fn run(
     let following = follow(core.caller(), Arc::clone(&tools), current.drivers(), first);
     let tell: Arc<dyn Fn(Notice) + Send + Sync> = Arc::new(tell);
     let told = Arc::clone(&tell);
+    // 每个驱动连着的号：驱动的 `Gate`、挂接点（施工 I-309：场所开关照群的上一层）、跟核心的那一头是同一份。
+    let bots: Vec<Arc<Bots>> = serve.drivers.iter().map(|_| Arc::default()).collect();
     // 挂接点（施工 O-43 上）：读 NapCat 的那一头交通知、请求，跟核心的那一头订阅总线上的名字、记谁挂在哪。
     let mounted = serve
         .drivers
         .iter()
-        .map(|driver| Mounted {
+        .zip(&bots)
+        .map(|(driver, bots)| Mounted {
             platform: driver.platform(),
             caps: driver.caps(),
             builtins: driver.builtins(),
             config: current.driver(driver.platform()),
+            bots: Arc::clone(bots),
         })
         .collect();
     let hooks = Arc::new(Hooks::new(core.caller(), serve.tuning.hook(), mounted));
@@ -231,10 +235,10 @@ pub async fn run(
     // 驱动一个一个起来（施工 I-3：OneBot 开端口、说听上了；被占了的桥起不来）：一个驱动一个 `Gate`（施工 I-70 中上）。
     let mut stations = Vec::new();
     let mut accepting = Vec::new();
-    for driver in &serve.drivers {
+    for (driver, bots) in serve.drivers.iter().zip(bots) {
         let station = Station {
             platform: driver.platform(),
-            bots: Arc::new(Bots::default()),
+            bots,
             caps: driver.caps(),
             reported: Arc::new(Reported::default()),
         };

@@ -36,10 +36,12 @@ impl Cards {
     }
 
     /// 群 `venue` 在名单里没有（施工 I-89：时不时看一眼只给名单里的群）：有它的群卡，平台、号对上，卡上写了机器人号的号也对上。
+    /// 带着上一层的（施工 I-309，`Venue::within`）上一层有群卡的也算：服务器的卡片管着它的频道。
     pub fn lists_group(&self, venue: &miyu_chat::Venue) -> bool {
+        let named = |id: &Id| id.as_str() == venue.number() || venue.upper() == Some(id.as_str());
         self.groups.iter().any(|card| {
             card.platform == venue.platform()
-                && card.id.as_str() == venue.number()
+                && named(&card.id)
                 && card
                     .bot
                     .as_ref()
