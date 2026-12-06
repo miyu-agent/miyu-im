@@ -76,8 +76,19 @@ async fn started_cataloged(
         "tg.tokens = [{{ secret = \"tg\" }}]\ntg.api = \"{}\"",
         api.url
     );
+    started_configured(&extra, script, (cards, bindings), (rules, catalog)).await
+}
+
+/// 起：`[im]` 那一组多写 `extra`（哪个驱动的连接表、连到哪个假服务器；施工 I-306 分出来给 Discord 的测试同用），别的同
+/// [`started_ruled`]，工具目录照 `catalog`（空的照测试平常的）。
+pub async fn started_configured(
+    extra: &str,
+    script: Script,
+    (cards, bindings): (Option<&str>, &str),
+    (rules, catalog): (&str, Option<miyu_tool::Catalog>),
+) -> (Home, Channel) {
     let home = on_free_port(async |listen| {
-        let config = format!("{bindings}{}", ports_config_with(listen, &extra));
+        let config = format!("{bindings}{}", ports_config_with(listen, extra));
         let home = match catalog.clone() {
             Some(catalog) => Home::spawning_installed(
                 std::sync::Arc::new(script.clone()),

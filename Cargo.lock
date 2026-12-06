@@ -1689,6 +1689,7 @@ dependencies = [
  "miyu-endpoint",
  "miyu-http",
  "miyu-im",
+ "miyu-im-discord",
  "miyu-im-onebot",
  "miyu-im-telegram",
  "miyu-ipc",
@@ -1701,6 +1702,23 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
+ "tracing",
+]
+
+[[package]]
+name = "miyu-im-discord"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "miyu-client",
+ "miyu-im",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tracing",
 ]

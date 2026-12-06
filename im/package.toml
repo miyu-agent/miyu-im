@@ -222,6 +222,47 @@ hidden = true
 name = { en = "Telegram Bot API address", zh = "Telegram Bot API 地址", ja = "Telegram Bot API のアドレス" }
 description = { en = "Where to reach the Bot API. Change it only for a self-hosted Bot API server.", zh = "Bot API 服务的地址。只有自建 Bot API 服务时才需要修改。", ja = "Bot API の場所です。Bot API サーバーを自分で立てたときだけ変えます。" }
 
+# Discord 驱动的配置（施工 I-306，设计 14 第 3.1 节）：在 im.dc 那一组。连接表同 Telegram 的两个藏起来的列表，只有 im 的后台页写；
+# api、gateway 是 REST、Gateway 的地址，测试才改（gateway 留空照 REST 问）。
+
+[settings.dc.tokens]
+type = "list"
+element = "secret"
+layers = ["system"]
+applies = "now"
+hidden = true
+name = { en = "Discord bot tokens", zh = "Discord 机器人令牌（每个连接）", ja = "Discord ボットのトークン（接続ごと）" }
+description = { en = "One per connection: the bot token from the Discord Developer Portal. Set on the Connect Messaging page.", zh = "每个连接一项，填写 Discord 开发者后台给的机器人令牌。在接入通讯平台的网页上修改。", ja = "接続ごとに一つ：Discord 開発者ポータルで発行したボットのトークンです。メッセージング接続のページで変更します。" }
+
+[settings.dc.proxies]
+type = "list"
+element = "text"
+max = 300
+layers = ["system"]
+applies = "now"
+hidden = true
+name = { en = "Discord proxies", zh = "Discord 代理（每个连接）", ja = "Discord プロキシ（接続ごと）" }
+description = { en = "One per connection, in the same order as the tokens: empty follows Miyu's network settings, direct connects without a proxy, anything else is a proxy address (http or socks5). Set on the Connect Messaging page.", zh = "每个连接一项，与令牌一一对应。留空时跟随 Miyu 的联网设置，direct 表示直连，其他值是代理地址（http、socks5）。在接入通讯平台的网页上修改。", ja = "接続ごとに一つ、トークンと同じ順：空は Miyu のネットワーク設定に従い、direct は直接接続、それ以外はプロキシのアドレス（http、socks5）です。メッセージング接続のページで変更します。" }
+
+[settings.dc.api]
+type = "text"
+max = 300
+default = "https://discord.com/api/v10"
+layers = ["system"]
+applies = "now"
+hidden = true
+name = { en = "Discord API address", zh = "Discord API 地址", ja = "Discord API のアドレス" }
+description = { en = "Where to reach the Discord API. There is normally no reason to change it.", zh = "Discord API 的地址。一般不需要修改。", ja = "Discord API の場所です。通常は変える必要がありません。" }
+
+[settings.dc.gateway]
+type = "text"
+max = 300
+layers = ["system"]
+applies = "now"
+hidden = true
+name = { en = "Discord Gateway address", zh = "Discord Gateway 地址", ja = "Discord Gateway のアドレス" }
+description = { en = "Where to connect for incoming messages. Leave it empty to ask Discord for the address.", zh = "接收消息时连接的地址。留空时向 Discord 询问。", ja = "メッセージを受け取るための接続先です。空のままにすると Discord に問い合わせます。" }
+
 # 识人术（施工 I-10 上，设计 01 第一节第 22 条）：OneBot 驱动带的插件，设置是驱动的配置项，藏起来，只在 im 页面的插件页「识人术」的
 # 「设置」里改；总开关是插件页上的开关。
 [settings.qq.identity_on]

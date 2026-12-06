@@ -5,5 +5,6 @@ fn main() -> std::process::ExitCode {
     miyu_im::program::main(vec![
         std::sync::Arc::new(miyu_im_onebot::OneBot),
         std::sync::Arc::new(miyu_im_telegram::Telegram),
+        std::sync::Arc::new(miyu_im_discord::Discord),
     ])
 }
