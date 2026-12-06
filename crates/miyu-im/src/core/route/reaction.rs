@@ -56,9 +56,17 @@ pub(super) struct Mark {
     pub(super) peer: Peer,
     /// 那一条的平台编号，原样（`venue.msg`）。
     pub(super) message: String,
-    /// 表情的编号。
-    pub(super) emoji: String,
+    /// 表情的编号；不贴的（规则写了 `off`、平台贴不了）是空的。
+    pub(super) emoji: Option<String>,
+    /// 等的时候显示「正在输入」（施工 I-313：平台做得到的，Discord）。
+    pub(super) typing: bool,
 }
+
+/// 「正在输入」隔多久续一次（Discord 一次管 10 秒）。
+const TYPING_EVERY: Duration = Duration::from_secs(8);
+
+/// 「正在输入」最多续多久（设计 14 第 3.8 节）。
+const TYPING_MOST: Duration = Duration::from_secs(120);
 
 impl Reactions {
     /// 一条都没贴：贴 `emoji`，贴了以后过了 `after` 摘。
@@ -171,8 +179,10 @@ impl Route {
         else {
             return;
         };
-        // 平台贴不了表情的不贴（施工 I-82：照驱动报的能力先查）。
-        if !self.platforms.can(peer.platform, Cap::React) {
+        // 平台贴不了表情的不贴（施工 I-82：照驱动报的能力先查）；显示得了「正在输入」的显示（施工 I-313），两样都做不到的不管。
+        let can_react = self.platforms.can(peer.platform, Cap::React);
+        let typing = self.platforms.can(peer.platform, Cap::Typing);
+        if !can_react && !typing {
             return;
         }
         let Some(message) = self
@@ -191,14 +201,19 @@ impl Route {
         let chosen = Venue::parse(&peer.venue)
             .and_then(|venue| applied::reaction(&self.applied(&venue)).map(str::to_string));
         let emoji = match chosen.as_deref() {
-            Some(OFF) => return,
-            Some(id) => id.to_string(),
-            None => self.reactions.emoji_for(peer.platform),
+            _ if !can_react => None,
+            Some(OFF) => None,
+            Some(id) => Some(id.to_string()),
+            None => Some(self.reactions.emoji_for(peer.platform)),
         };
+        if emoji.is_none() && !typing {
+            return;
+        }
         let target = Mark {
             peer,
             message,
             emoji,
+            typing,
         };
         let off = self.reactions.hold(session, seq);
         let bots = self.platforms.bots(target.peer.platform);
@@ -215,23 +230,47 @@ pub(super) async fn mark(
     bots: Arc<Bots>,
     after: Duration,
 ) {
-    if !put(&target, &bots, true).await {
+    let put_on = target.emoji.is_some() && put(&target, &bots, true).await;
+    if !put_on && !target.typing {
         return;
     }
-    let due = tokio::select! {
-        signalled = off => signalled.is_ok(),
-        () = tokio::time::sleep(after) => true,
+    // 等的时候显示「正在输入」（施工 I-313）：当场一次，之后隔 [`TYPING_EVERY`] 续，最多续 [`TYPING_MOST`]。
+    let mut typing = tokio::time::interval(TYPING_EVERY);
+    let started = tokio::time::Instant::now();
+    let timed_out = tokio::time::sleep(after);
+    tokio::pin!(off, timed_out);
+    let due = loop {
+        tokio::select! {
+            signalled = &mut off => break signalled.is_ok(),
+            () = &mut timed_out => break true,
+            _ = typing.tick(), if target.typing && started.elapsed() < TYPING_MOST => {
+                show_typing(&target, &bots).await;
+            }
+        }
     };
-    if due {
+    if due && put_on {
         put(&target, &bots, false).await;
+    }
+}
+
+/// 在 `target` 那里显示一会儿「正在输入」：没成的记一行调试日志就算了（下一次再续）。
+async fn show_typing(target: &Mark, bots: &Bots) {
+    let Some(link) = bots.get(&target.peer.bot) else {
+        return;
+    };
+    if let Err(error) = link.typing(&target.peer.to, &target.message).await {
+        tracing::debug!(target: TARGET, venue = %target.peer.venue, error = ?error, "typing not shown");
     }
 }
 
 /// 在 `target` 上贴（`on`）、摘一次，记一行运行日志；成了交回真。那时没连着的照断了算（`Closed`）。
 async fn put(target: &Mark, bots: &Bots, on: bool) -> bool {
+    let Some(emoji) = &target.emoji else {
+        return false;
+    };
     let result = match bots.get(&target.peer.bot) {
         Some(link) => {
-            link.react(&target.peer.to, &target.message, &target.emoji, on)
+            link.react(&target.peer.to, &target.message, emoji, on)
                 .await
         }
         None => Err(CallError::Closed),

@@ -23,6 +23,7 @@ use miyu_im::TARGET;
 use miyu_im::chat::{Event, Id, Link};
 use miyu_im::driver::Gate;
 
+use crate::backfill::{self, Seen};
 use crate::gateway::{self, Closed, Session};
 use crate::known::Known;
 use crate::link::Bot;
@@ -160,6 +161,9 @@ pub async fn run(
     let known = Arc::new(Known::default());
     let (queue, writer) = send::queue(rest.clone(), Arc::clone(&known), bot.as_str().to_string());
     tokio::spawn(writer);
+    // 每个频道收到的最后一条记着（施工 I-313）：重新报到以后照它补拉漏掉的。补拉的任务跟着这个连接，放下时一起停。
+    let seen: backfill::Shared = Arc::new(Mutex::new(Seen::load(gate.store(), &bot)));
+    let mut chores = tokio::task::JoinSet::new();
     let mut session: Option<Session> = None;
     let mut registered: Option<Registered> = None;
     let (mut backoff, mut lost) = (BACKOFF.0, 0u32);
@@ -196,10 +200,33 @@ pub async fn run(
                     "RESUMED" => {}
                     // 别的事：频道表照它记，消息认成宿主的事交过去（施工 I-307）。
                     _ => {
+                        if kind == "MESSAGE_CREATE"
+                            && let (Some(channel), Some(id), true) = (
+                                data["channel_id"].as_str(),
+                                data["id"].as_str(),
+                                data["guild_id"].is_string(),
+                            )
+                        {
+                            backfill::note(&seen, channel, id);
+                        }
                         for event in heard(&bot, &kind, &data, &known) {
                             if !gate.inbound(event).await {
                                 return Ok(());
                             }
+                        }
+                        // 平台把一个服务器推过来（重新报到以后每个推一遍）：频道表记好了，照记着的补拉这个服务器漏掉的。
+                        let wanted = match kind.as_str() {
+                            "GUILD_CREATE" => backfill::wanted(&seen, &data),
+                            _ => Vec::new(),
+                        };
+                        if !wanted.is_empty() {
+                            let shared = (rest.clone(), Arc::clone(&known), Arc::clone(&seen));
+                            chores.spawn(backfill::run(
+                                shared,
+                                Arc::clone(&gate),
+                                bot.clone(),
+                                wanted,
+                            ));
                         }
                         continue;
                     }

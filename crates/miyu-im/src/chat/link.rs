@@ -219,6 +219,13 @@ pub trait Link: Send + Sync + fmt::Debug {
         unsupported()
     }
 
+    /// 在 `to` 那里显示一会儿「正在输入」（施工 I-313，设计 14 第 3.8 节）：她在回编号是 `message` 的那一条（平台照它找到是哪个
+    /// 子区）。一次只管一小会儿（Discord 是 10 秒），宿主隔一阵续一次。平台没有这回事的不用写。
+    fn typing<'a>(&'a self, to: &'a To, message: &'a str) -> Reply<'a, ()> {
+        let _ = (to, message);
+        unsupported()
+    }
+
     /// 撤回 `to` 那里的几条 `messages`（施工 I-312）：交回每一条的结局，照给的先后。默认一条一条撤（[`Link::recall`]）；平台有
     /// 「一次删几条」的（Discord 的批量删）自己写，办不成的照旧一条一条来。
     fn recall_many<'a>(

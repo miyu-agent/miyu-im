@@ -62,6 +62,8 @@ struct State {
     stocked: HashMap<String, Value>,
     /// 附件的地址（路径）→ 字节。
     files: HashMap<String, Vec<u8>>,
+    /// 翻得到的历史：频道 → 消息。
+    histories: HashMap<String, Vec<Value>>,
 }
 
 /// 一个跑着的假 Discord。
@@ -122,6 +124,11 @@ impl FakeDiscord {
             format!("/channels/{channel}/messages/{id}"),
             message.clone(),
         );
+    }
+
+    /// 频道 `channel` 翻得到的历史是 `messages`（施工 I-313，`GET /channels/<频道>/messages?after=…` 照它答）。
+    pub fn history(&self, channel: &str, messages: Vec<Value>) {
+        self.lock().histories.insert(channel.to_string(), messages);
     }
 
     /// 放一份附件，交回它的地址（假的签名地址，在这台假服务器上）。
@@ -283,6 +290,22 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
                     "approximate_guild_count": 2,
                 }),
                 ("GET", "/gateway/bot") => json!({"url": fake.gateway, "shards": 1}),
+                // 翻历史（施工 I-313）：照 [`FakeDiscord::history`] 放的答，`after` 以后的、新的在前、至多 `limit` 条。
+                ("GET", path)
+                    if history_of(path)
+                        .is_some_and(|(channel, _, _)| state.histories.contains_key(channel)) =>
+                {
+                    let (channel, after, limit) = history_of(path).expect("刚认过");
+                    let mut found: Vec<Value> = state.histories[channel]
+                        .iter()
+                        .filter(|message| number(&message["id"]) > after)
+                        .cloned()
+                        .collect();
+                    found.sort_by_key(|message| number(&message["id"]));
+                    found.truncate(limit);
+                    found.reverse();
+                    Value::Array(found)
+                }
                 // 取一条消息（施工 I-311）：照 [`FakeDiscord::stock`] 放的答。
                 ("GET", path) if state.stocked.contains_key(path) => state.stocked[path].clone(),
                 // 开私聊频道（施工 I-307）：号照对方的号编。
@@ -310,6 +333,33 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
     if stream.write_all(&response).await.is_ok() {
         drop(stream.shutdown().await);
     }
+}
+
+/// 雪花号写成数；读不出的是 0。
+fn number(id: &Value) -> u64 {
+    id.as_str()
+        .and_then(|id| id.parse().ok())
+        .unwrap_or_default()
+}
+
+/// 路径是不是翻历史的（`/channels/<频道>/messages?…`）：交回频道、`after`（没写的 0）、`limit`（没写的 50）。
+fn history_of(path: &str) -> Option<(&str, u64, usize)> {
+    let (route, query) = path.split_once('?')?;
+    let channel = route
+        .strip_prefix("/channels/")?
+        .strip_suffix("/messages")?;
+    let pick = |key: &str| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(key)?.strip_prefix('='))
+    };
+    let after = pick("after")
+        .and_then(|after| after.parse().ok())
+        .unwrap_or(0);
+    let limit = pick("limit")
+        .and_then(|limit| limit.parse().ok())
+        .unwrap_or(50);
+    Some((channel, after, limit))
 }
 
 /// 读 `multipart/form-data` 的正文：`payload_json` 那一格的 JSON，加上文件那一格记成 `file: {filename, bytes（几个字节）, base64}`。
@@ -390,7 +440,7 @@ async fn session(stream: TcpStream, fake: FakeDiscord) {
                             (true, false) => None,
                         };
                         if let Some(code) = code {
-                            drop(socket.send(closing(code)).await);
+                            closed(&mut socket, code).await;
                             return;
                         }
                         let seq = next_seq(&fake);
@@ -410,7 +460,7 @@ async fn session(stream: TcpStream, fake: FakeDiscord) {
             order = ordered.recv() => match order {
                 Some(Order::Cut) | None => return,
                 Some(Order::Close(code)) => {
-                    drop(socket.send(closing(code)).await);
+                    closed(&mut socket, code).await;
                     return;
                 }
                 Some(Order::Dispatch(kind, data)) => {
@@ -421,6 +471,15 @@ async fn session(stream: TcpStream, fake: FakeDiscord) {
                 }
             }
         }
+    }
+}
+
+/// 照关闭码 `code` 关：发了关闭帧以后等对方读到、回了关闭（至多一秒）再放下连接。发完就断的话，对方（Windows 上尤其）可能还没读到
+/// 关闭帧就先看到连接被重置，当成掉线（施工 I-313：`content_the_gateway_refuses…` 在 Windows 的 CI 上偶发多报到一次）。
+async fn closed(socket: &mut tokio_tungstenite::WebSocketStream<TcpStream>, code: u16) {
+    if socket.send(closing(code)).await.is_ok() {
+        let drained = async { while let Some(Ok(_)) = socket.next().await {} };
+        drop(tokio::time::timeout(Duration::from_secs(1), drained).await);
     }
 }
 

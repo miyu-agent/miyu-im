@@ -206,7 +206,8 @@ fn target() -> Mark {
             venue: VenueId::parse("qq:30003:group:5").expect("合写法"),
         },
         message: "77".to_string(),
-        emoji: "289".to_string(),
+        emoji: Some("289".to_string()),
+        typing: false,
     }
 }
 

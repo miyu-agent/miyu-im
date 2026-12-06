@@ -32,10 +32,12 @@ pub enum Cap {
     Menu,
     /// 平台自己画 Markdown（施工 I-307，设计 14 第 3.4 节，Discord）：长文不转成图、不合并转发，照原样交驱动拆条。
     Markdown,
+    /// 显示「正在输入」（施工 I-313，设计 14 第 3.8 节，`Link::typing`）：判过要回的那一条，到她发出第一段以前续着。
+    Typing,
 }
 
 /// 每一样，照先后。
-pub const CAPS: [Cap; 14] = [
+pub const CAPS: [Cap; 15] = [
     Cap::Recall,
     Cap::Mute,
     Cap::Poke,
@@ -50,6 +52,7 @@ pub const CAPS: [Cap; 14] = [
     Cap::Raw,
     Cap::Menu,
     Cap::Markdown,
+    Cap::Typing,
 ];
 
 impl Cap {
@@ -70,6 +73,7 @@ impl Cap {
             Cap::Raw => "raw",
             Cap::Menu => "menu",
             Cap::Markdown => "markdown",
+            Cap::Typing => "typing",
         }
     }
 

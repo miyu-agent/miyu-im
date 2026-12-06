@@ -7,6 +7,7 @@
 //! 补拉、正在输入 I-313（设计 14 第五节）。
 
 mod acts;
+mod backfill;
 mod bot;
 mod content;
 mod gateway;
@@ -47,13 +48,14 @@ impl Driver for Discord {
     }
 
     fn caps(&self) -> &'static [Cap] {
-        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；撤回、贴表情（I-312）；别的随后面几步加（设计 14 第五节）。
+        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；撤回、贴表情（I-312）；正在输入（I-313）；别的随后面几步加（设计 14 第五节）。
         &[
             Cap::Markdown,
             Cap::Media,
             Cap::Upload,
             Cap::Recall,
             Cap::React,
+            Cap::Typing,
         ]
     }
 
