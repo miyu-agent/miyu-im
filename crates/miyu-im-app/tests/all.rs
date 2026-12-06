@@ -10,7 +10,9 @@ mod discord_acts;
 mod discord_backfill;
 mod discord_chat;
 mod discord_media;
+mod discord_page;
 mod discord_tools;
+mod discord_walk;
 mod support;
 
 mod access_cli;

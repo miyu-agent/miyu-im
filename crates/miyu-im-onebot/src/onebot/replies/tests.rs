@@ -20,11 +20,13 @@ fn group_and_friend_lists_keep_rows_with_a_number() {
                 id: Id::from(777),
                 name: Some("测试群".into()),
                 members: Some(12),
+                within: None,
             },
             Group {
                 id: Id::from(666),
                 name: None,
                 members: Some(3),
+                within: None,
             },
         ]
     );

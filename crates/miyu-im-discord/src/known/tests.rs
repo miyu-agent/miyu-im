@@ -91,3 +91,37 @@ fn places_and_private_channels_are_remembered() {
     assert_eq!(known.place("m0"), None);
     assert_eq!(known.place("m1"), Some(place("c1")));
 }
+
+#[test]
+fn servers_and_their_venue_channels_are_listed() {
+    let known = Known::default();
+    known.guild(
+        &json!({
+            "id": "1", "name": "服",
+            "channels": [
+                {"id": "10", "type": 0, "name": "闲聊"},
+                {"id": "12", "type": 2, "name": "语音"},
+                {"id": "13", "type": 5, "name": "公告"},
+            ],
+            "threads": [{"id": "11", "type": 11, "name": "子区", "parent_id": "10"}],
+        }),
+        "900",
+    );
+    // 服务器一行，文字、公告频道各一行（带上一层）；语音频道、子区不是场所，不列。
+    assert_eq!(
+        known.listed(),
+        [
+            ("1".to_string(), "服".to_string(), None),
+            (
+                "10".to_string(),
+                "服 #闲聊".to_string(),
+                Some("1".to_string())
+            ),
+            (
+                "13".to_string(),
+                "服 #公告".to_string(),
+                Some("1".to_string())
+            ),
+        ]
+    );
+}

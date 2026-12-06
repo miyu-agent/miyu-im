@@ -181,6 +181,28 @@ impl Known {
         Some(format!("{guild} #{}", found.name).trim().to_string())
     }
 
+    /// 她在的服务器和它们的场所频道（施工 I-308，页面的新建会话、会话卡的名字照它）：（号、给人看的名字、上一层），服务器没有
+    /// 上一层、名字是服务器名，频道的上一层是服务器、名字同 [`Known::title`]。照号排。
+    pub fn listed(&self) -> Vec<(String, String, Option<String>)> {
+        let inner = self.lock();
+        let guilds = inner
+            .guilds
+            .iter()
+            .map(|(id, name)| (id.clone(), name.clone(), None));
+        let channels = inner
+            .channels
+            .iter()
+            .filter(|(_, channel)| VENUES.contains(&channel.kind))
+            .map(|(id, channel)| {
+                let guild = inner.guilds.get(&channel.guild).map_or("", String::as_str);
+                let title = format!("{guild} #{}", channel.name).trim().to_string();
+                (id.clone(), title, Some(channel.guild.clone()))
+            });
+        let mut all: Vec<_> = guilds.chain(channels).collect();
+        all.sort();
+        all
+    }
+
     /// 编号是 `message` 的那一条在 `place`。
     pub fn placed(&self, message: &str, place: Place) {
         let mut inner = self.lock();

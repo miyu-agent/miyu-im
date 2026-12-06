@@ -167,7 +167,8 @@ export function openWizard(request, table = { entries: [] }) {
           probe = { ...added, proxy: proxy.value() };
           step(n + 1);
         } catch (reason) {
-          failed.textContent = say(reason === 'bad_token' ? 'failed/tg-token' : reason === 'unreachable' ? 'failed/tg-unreachable' : reason === 'bot_taken' ? 'failed/tg-taken' : 'failed/save');
+          const words = { token: 'failed/tg-token', unreachable: 'failed/tg-unreachable', taken: 'failed/tg-taken', ...platform(chosen).failed };
+          failed.textContent = say(reason === 'bad_token' ? words.token : reason === 'unreachable' ? words.unreachable : reason === 'bot_taken' ? words.taken : 'failed/save');
           next.disabled = false;
         }
       }, shown.next(), false);
@@ -175,9 +176,10 @@ export function openWizard(request, table = { entries: [] }) {
       input.focus();
       return;
     }
-    show(n, checkRows(probe), failed);
+    show(n, (platform(chosen).checkRows || checkRows)(probe), failed);
     buttons(back, () => step(n + 1), shown.next());
-    if (probe.privacy) {
+    // 有毛病能改的（Telegram 隐私模式开着、Discord 没开读消息内容）给「重新检查」。
+    if ((platform(chosen).needsCheck || ((found) => found.privacy))(probe)) {
       const again = element('button', 'btn', say('tg/check-again'));
       again.addEventListener('click', async () => {
         again.disabled = true;
@@ -185,7 +187,7 @@ export function openWizard(request, table = { entries: [] }) {
           probe = { ...probe, ...(await request('connection.check', { platform: chosen, bot: probe.bot })) };
           step(n);
         } catch {
-          failed.textContent = say('failed/tg-unreachable');
+          failed.textContent = say(platform(chosen).failed?.unreachable || 'failed/tg-unreachable');
           again.disabled = false;
         }
       });

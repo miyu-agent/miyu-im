@@ -208,3 +208,10 @@
   .task { flex-direction: column; align-items: stretch; }
   .task-buttons { justify-content: flex-end; }
 }
+
+/* 服务器卡浮窗的「频道」页（施工 I-308，channels.js）：一行一个频道，行照新建里的 .pick；已另设的整行能点，没另设的行不响应悬停、
+   右边一个「另设」。不画描边。 */
+.channel-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 8px; }
+.channel-list .pick.still { cursor: default; }
+.channel-list .pick.still:hover { background: transparent; }
+.channel-list .faint { flex-shrink: 0; font-size: 12px; }

@@ -284,19 +284,22 @@ function tile(one, context, picking) {
   bot.append(face, badge);
   const grow = element('div', 'grow');
   let line = shown.name();
-  if (one.implementation) line = say('conn/line', { platform: shown.name(), implementation: one.implementation, version: one.version });
+  if (shown.line?.(one)) line = shown.line(one);
+  else if (one.implementation) line = say('conn/line', { platform: shown.name(), implementation: one.implementation, version: one.version });
   else if (one.username) line = say('conn/line-username', { platform: shown.name(), username: one.username });
   const state = element('div', 'faint');
   // 驱动报的毛病（Telegram，施工 I-181）：别处也在收（409）、令牌失效（401）写在状态那一行；隐私模式开着的另起一行提醒。
   // 没连上过的（令牌一开始就失效、代理不对、连不上）没有号、没有连上的时刻，照毛病说。
-  const said = ['elsewhere', 'token', 'network', 'proxy', 'no_token'];
+  // 平台自己有话说的（Discord：令牌、Gateway、网络）照它的。
+  const said = ['elsewhere', 'token', 'network', 'proxy', 'no_token', 'gateway'];
   const trouble = said.includes(one.trouble) && (one.trouble !== 'network' || !one.since) ? one.trouble : null;
-  const stateText = trouble ? say(`conn/${trouble}`, { bot: one.bot || '—' }) : since(one);
+  const stateText = trouble ? say(shown.troubles?.[trouble] || `conn/${trouble}`, { bot: one.bot || '—' }) : since(one);
   state.append(element('span', one.connected && !trouble ? 'dot on' : 'dot off'), document.createTextNode(` ${stateText}`));
   grow.append(element('b', null, one.name || one.bot || say('conn/unnamed')), element('div', 'soft', line), state);
-  if (one.trouble === 'privacy') {
+  const warning = shown.warn ? shown.warn(one) : one.trouble === 'privacy' ? 'conn/privacy' : null;
+  if (warning) {
     const warn = element('div', 'conn-warn');
-    warn.append(icon('i-eye-off'), document.createTextNode(say('conn/privacy')));
+    warn.append(icon('i-eye-off'), document.createTextNode(say(warning)));
     grow.append(warn);
   }
   const gear = element('button', 'icon-button');

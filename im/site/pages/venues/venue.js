@@ -12,6 +12,7 @@
 // - 「定时任务」（设计 12，施工 I-198，tasks.js）：名单里的群、私聊卡上有，排在「触发方式」下一行。
 // - 「实时日志」（设计 10，施工 I-161，watch.js）：名单里的群、私聊卡上有，切到这一页才开始看，离开、关浮窗就停。
 // - 「会话默认值」那张卡（2026-10-20 项目主人验收：从设置页挪到会话页墙上第一张）也开这个浮窗：没有概况、管理插件，从人格和模型起。
+// - 「频道」（施工 I-308，channels.js）：Discord 的服务器卡（底下有 AI 在的频道的）才有，排在概况下一行，列频道、哪几个另设了卡。
 import { element, say } from '../../shell/i18n.js';
 import { sect } from '../../shell/sect.js';
 import { closeButton, openLayer, toast } from '../../shell/dialog.js';
@@ -29,10 +30,13 @@ import { goTo } from '../../shell/connection.js';
 import { watchVenue } from './watch.js';
 import { taskPage } from './tasks.js';
 import { viewSessionButton } from './view-session.js';
+import { drawChannels } from './channels.js';
 
-/** 照 `kinds` 列的几页：编号、做好了没有、只在哪几种卡上有。 */
+/** 照 `kinds` 列的几页：编号、做好了没有、只在哪几种卡上有、还要合什么条件（`when`，没写的不看）。 */
 const TABS = [
   { id: 'overview', kinds: ['group', 'other_groups', 'private', 'other_privates'], ready: true },
+  // 频道（施工 I-308）：底下有 AI 在的频道的服务器卡（Discord）才有。
+  { id: 'channels', kinds: ['group'], when: (one) => one.channels?.length > 0, ready: true },
   { id: 'persona', ready: true },
   // 私聊卡也有「触发方式」（施工 I-111，项目主人 11-02：私聊白名单的卡上找不到「时不时看一眼」）：只有看一眼那一格。
   { id: 'trigger', kinds: ['group', 'other_groups', 'private', 'defaults', 'private_defaults'], ready: true },
@@ -45,9 +49,9 @@ const TABS = [
   { id: 'watch', kinds: ['group', 'private'], ready: true },
 ];
 
-/** 开 `one` 的浮窗；`context` 是 { request, platform, bots, personas }（bots 是机器人的号到名字，连着不止一个时卡上写是哪个；
- *  personas 是人格的 [{persona, name}]），关了调
- *  `onClose`。交回 { update(one), refresh(), close() }：宿主推了卡片变了，会话页拿新的那一张调 update；来了消息调 refresh 再问
+/** 开 `one` 的浮窗；`context` 是 { request, platform, bots, personas, hasCard, openCard }（bots 是机器人的号到名字，连着不止一个时
+ *  卡上写是哪个；personas 是人格的 [{persona, name}]；hasCard(type, id) 是会话页里有没有这张卡，openCard(type, id) 打开它的
+ *  浮窗），关了调 `onClose`。交回 { update(one), refresh(), close() }：宿主推了卡片变了，会话页拿新的那一张调 update；来了消息调 refresh 再问
  *  今天的数和最近判断。 */
 export function openVenue(one, context, onClose) {
   let shown = one;
@@ -156,8 +160,11 @@ export function openVenue(one, context, onClose) {
       : [];
     const plugin = added.find((one) => `plugin:${one.package}` === tab);
     if (tab.startsWith('plugin:') && !plugin) tab = isDefaults(shown) ? 'persona' : 'overview';
+    // 频道那一页没了（卡片变了、底下没有频道了）的回概况。
+    if (tab === 'channels' && !TABS.find((one) => one.id === 'channels').when(shown)) tab = 'overview';
     for (const one of TABS) {
       if (one.kinds && !one.kinds.includes(shown.kind)) continue;
+      if (one.when && !one.when(shown)) continue;
       const form = one.id === 'overview' ? null : FIELDS[one.id];
       if (one.ready && form && !form.some((field) => field.key && has(field, shown))) continue;
       const button = element('button', one.id === tab ? 'd-tab on' : 'd-tab', say(`venue/tab-${one.id}`));
@@ -189,6 +196,7 @@ export function openVenue(one, context, onClose) {
     if (plugin) body.replaceChildren(panelOf(plugin));
     else if (tab === 'overview') body.replaceChildren(...overview(shown, context, close, [counted.box, today]));
     else if (tab === 'plugins') body.replaceChildren(...drawPlugins(shown, context));
+    else if (tab === 'channels') body.replaceChildren(...drawChannels(shown, context, close));
     else if (tab === 'tasks') {
       tasking ??= taskPage(() => cardOf(shown), context.request);
       body.replaceChildren(tasking.box);

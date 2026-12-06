@@ -280,8 +280,8 @@ async fn a_carried_plugin_follows_its_own_driver() {
     assert_eq!(hooks.plugins_on(qq, None, to), ["needs-mute"]);
     assert_eq!(hooks.driver_config(tg)["k"], 1);
     assert!(hooks.driver_config(Platform::new("wx")).is_empty());
-    // 插件页照第一个驱动（QQ）算能不能用，设置项的键照带它的驱动的平台拼。
-    let listed = hooks.listed();
+    // 没写平台的照第一个驱动（QQ）算能不能用，设置项的键照带它的驱动的平台拼。
+    let listed = hooks.listed_on(None);
     let carried = listed
         .iter()
         .find(|one| one["package"] == "tg-carried")
@@ -292,6 +292,14 @@ async fn a_carried_plugin_follows_its_own_driver() {
         .find(|one| one["package"] == "tg-only")
         .expect("认得");
     assert_eq!(only["unusable"], "other_platforms");
+    // 写了平台的照那个平台的驱动算（施工 I-308）：只给 Telegram 的在 Telegram 上用得了；没挂的平台照第一个驱动的。
+    let usable = |platform: &str| {
+        let listed = hooks.listed_on(Some(platform));
+        let only = listed.iter().find(|one| one["package"] == "tg-only");
+        only.expect("认得").get("unusable").cloned()
+    };
+    assert_eq!(usable("tg"), None);
+    assert_eq!(usable("wx"), Some(json!("other_platforms")));
 }
 
 #[tokio::test]

@@ -95,7 +95,7 @@ impl Route {
             "privates": privates,
         });
         // 认得的 im 插件（施工 I-7 中四：会话浮窗「管理插件」）。
-        let plugins = self.hooks.listed();
+        let plugins = self.hooks.listed_on(scoped);
         // 私聊默认值没写过的照群聊默认值里私聊卡也有的格（施工 I-112，`Cards::private_set`）：页面上照这一份画。
         let private_set = cards.private_set();
         let mut known = json!({"platform": platform, "cards": cards, "defaults": defaults, "whitelist": whitelist, "plugins": plugins});
@@ -287,7 +287,11 @@ pub(super) async fn lists(bots: &Bots, caller: &Caller) -> Lists {
     for (bot, link) in bots.all() {
         if let Ok(list) = link.groups().await {
             let rows = list.into_iter().map(|group| {
-                let row = json!({"id": group.id, "name": group.name, "members": group.members, "bot": bot});
+                let mut row = json!({"id": group.id, "name": group.name, "members": group.members, "bot": bot});
+                // 有上一层的（Discord 的频道，施工 I-308）写上：页面照它把频道列在服务器下面。
+                if let Some(within) = &group.within {
+                    row["within"] = json!(within);
+                }
                 (group.id.clone(), row)
             });
             groups.extend(entries(rows));

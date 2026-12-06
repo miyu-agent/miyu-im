@@ -46,7 +46,8 @@ pub(super) fn merge(
     }
 }
 
-/// 驱动报的这一个连接 `one` 里页面要的几格抄进卡 `card`：第几个、用户名、隐私模式开着的当毛病 `privacy`（连着时），别的毛病照报的。
+/// 驱动报的这一个连接 `one` 里页面要的几格抄进卡 `card`：第几个、用户名、隐私模式开着的当毛病 `privacy`（连着时），别的毛病照报的；
+/// 后台开没开读消息内容（`content`，Discord 报的，施工 I-308：连接卡上照它提醒）照报的抄。
 fn copy(one: &Value, card: &mut Map<String, Value>) {
     card.insert("index".into(), one["index"].clone());
     if let Some(username) = one["username"]
@@ -54,6 +55,9 @@ fn copy(one: &Value, card: &mut Map<String, Value>) {
         .filter(|username| !username.is_empty())
     {
         card.insert("username".into(), json!(username));
+    }
+    if let Some(content) = one["content"].as_bool() {
+        card.insert("content".into(), json!(content));
     }
     let connected = card
         .get("connected")

@@ -193,6 +193,23 @@ impl Link for Bot {
         Box::pin(async move { Ok(title) })
     }
 
+    fn groups(&self) -> Reply<'_, Vec<miyu_im::chat::Group>> {
+        // 她在的服务器和频道（施工 I-308）：照频道表答，不问平台。
+        Box::pin(async move {
+            let listed = self.known.listed().into_iter();
+            Ok(listed
+                .filter_map(|(id, name, within)| {
+                    Some(miyu_im::chat::Group {
+                        id: Id::new(&id)?,
+                        name: Some(name).filter(|name| !name.is_empty()),
+                        members: None,
+                        within: within.as_deref().and_then(Id::new),
+                    })
+                })
+                .collect())
+        })
+    }
+
     fn within(&self, group: &Id) -> Option<Id> {
         // 频道在哪个服务器（施工 I-309）：照频道表答。收消息时频道表里没有的频道不交给宿主（`receive`），所以交出去的消息
         // 宿主都问得到；重连不清表（`Known` 跟着连接的任务，不跟着一条 Gateway）。

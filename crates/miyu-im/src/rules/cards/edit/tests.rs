@@ -382,3 +382,40 @@ fn a_card_can_be_for_one_bot_and_is_found_by_its_exact_scope() {
     assert_eq!(left.groups.len(), 1);
     assert_eq!(left.groups[0].bot, None);
 }
+
+#[test]
+fn a_new_card_under_an_upper_level_copies_whether_she_answers() {
+    let dc = || Scope::platform("dc");
+    let held = cards(json!({
+        "groups": [
+            {"platform": "dc", "id": "100", "set": {"on": false, "persona": "p"}},
+            {"platform": "dc", "bot": "9", "id": "200", "set": {"on": true}},
+        ],
+    }));
+    let on_of = |cards: &Cards, id: &str| {
+        let found = cards.groups.iter().find(|card| card.id.as_str() == id);
+        found.map(|card| (card.set.on, card.set.persona.clone()))
+    };
+    let upper = Id::new("100").expect("是号");
+    // 服务器那张关着回复：它的频道另设的卡也关着；别的格不抄。
+    let next = add_under(&held, Card::Group(dc(), Id::from(11)), Some(&upper));
+    assert_eq!(on_of(&next, "11"), Some((Some(false), None)));
+    // 只管一个号的卡：先照同一个号的找，没有的照整个平台的。
+    let nine = Scope::of("dc", Id::new("9"));
+    let next = add_under(&held, Card::Group(nine.clone(), Id::from(12)), Some(&upper));
+    assert_eq!(on_of(&next, "12"), Some((Some(false), None)));
+    let other = Id::new("200").expect("是号");
+    let next = add_under(&held, Card::Group(nine, Id::from(13)), Some(&other));
+    assert_eq!(on_of(&next, "13"), Some((Some(true), None)));
+    // 上一层没有卡的、没有上一层的是空卡；已经有的照旧。
+    let none = Id::new("300").expect("是号");
+    let next = add_under(&held, Card::Group(dc(), Id::from(14)), Some(&none));
+    assert_eq!(on_of(&next, "14"), Some((None, None)));
+    let next = add(&held, Card::Group(dc(), Id::from(15)));
+    assert_eq!(on_of(&next, "15"), Some((None, None)));
+    let next = add_under(&held, Card::Group(dc(), upper.clone()), Some(&upper));
+    assert_eq!(
+        on_of(&next, "100"),
+        Some((Some(false), Some("p".to_string())))
+    );
+}
