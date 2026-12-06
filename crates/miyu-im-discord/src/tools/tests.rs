@@ -60,3 +60,43 @@ fn the_tools_are_offered_only_with_a_token() {
         "还是引用的也算写了"
     );
 }
+
+#[test]
+fn the_messages_to_recall_are_read_from_msgs_or_msg() {
+    use serde_json::json;
+
+    use super::acts::messages;
+    let ids = |all: &[&str]| Some(all.iter().map(|id| (*id).to_string()).collect::<Vec<_>>());
+    assert_eq!(messages(&json!({})), Ok(None));
+    assert_eq!(messages(&json!({"msg": "7"})), Ok(ids(&["7"])));
+    // 重的只算一次，照先后；数字写的也认。
+    assert_eq!(
+        messages(&json!({"msgs": ["9", "7", "9", 8]})),
+        Ok(ids(&["9", "7", "8"]))
+    );
+    let many: Vec<String> = (1..=33).map(|n| n.to_string()).collect();
+    assert_eq!(
+        messages(&json!({"msgs": many[..32]})).map(|all| all.map(|all| all.len())),
+        Ok(Some(32))
+    );
+    for bad in [
+        json!({"msgs": many}),
+        json!({"msgs": []}),
+        json!({"msgs": ["x y"]}),
+        json!({"msgs": "7"}),
+    ] {
+        assert_eq!(
+            messages(&bad),
+            Err("msgs must be 1 to 32 message ids"),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        messages(&json!({"msg": {}})),
+        Err("msg must be a message id")
+    );
+    assert_eq!(
+        messages(&json!({"msg": "7", "msgs": ["8"]})),
+        Err("give msg or msgs, not both")
+    );
+}

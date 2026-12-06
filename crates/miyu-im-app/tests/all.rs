@@ -6,6 +6,7 @@
 mod connections;
 mod context_style;
 mod discord;
+mod discord_acts;
 mod discord_chat;
 mod discord_media;
 mod discord_tools;

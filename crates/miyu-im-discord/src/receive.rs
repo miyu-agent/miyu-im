@@ -14,7 +14,7 @@
 
 use serde_json::Value;
 
-use miyu_im::chat::{Event, Fetch, Id, Media, MediaKind, Piece, Posted, Segments};
+use miyu_im::chat::{Event, Fetch, Id, Media, MediaKind, Piece, Posted, Recall, Segments};
 
 use crate::bot::display_name;
 use crate::content::{self, Mark};
@@ -97,6 +97,43 @@ pub fn event(me: &Id, message: &Value, known: &Known) -> Option<Event> {
     }
     known.set_dm(user.as_str(), channel);
     Some(Event::Private(posted))
+}
+
+/// 删了的消息（`MESSAGE_DELETE` 的 `id`、`MESSAGE_DELETE_BULK` 的 `ids`）交给宿主的撤回（施工 I-312，设计 14 第 3.3 节）：平台不说
+/// 谁删的，记成发的人自己撤的。只认记着是谁发的那几条（[`Known::place`]）；频道里的照场所（子区里的算所属频道），私聊里对方发的
+/// 照私聊，她自己发的、不是场所的频道里的不交。
+pub fn deleted(me: &Id, data: &Value, known: &Known) -> Vec<Event> {
+    let Some(channel) = data["channel_id"].as_str() else {
+        return Vec::new();
+    };
+    let group = match data["guild_id"].is_string() {
+        true => match known.venue(channel).and_then(|venue| Id::new(&venue)) {
+            Some(group) => Some(group),
+            None => return Vec::new(),
+        },
+        false => None,
+    };
+    let one = data["id"].as_str().into_iter();
+    let many = data["ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    one.chain(many)
+        .filter_map(|id| {
+            let user = Id::new(&known.place(id)?.author)?;
+            if group.is_none() && &user == me {
+                return None;
+            }
+            Some(Event::Recalled(Recall {
+                bot: me.clone(),
+                group: group.clone(),
+                by: user.clone(),
+                user,
+                message_id: id.parse().ok()?,
+            }))
+        })
+        .collect()
 }
 
 /// 一个人叫什么：服务器里的昵称（`member.nick`），没有的照全局显示名、用户名。

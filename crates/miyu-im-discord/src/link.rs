@@ -43,6 +43,14 @@ impl Bot {
         }
     }
 
+    /// 关掉了的是断了。
+    fn open(&self) -> Result<(), CallError> {
+        match self.closed.load(Ordering::Relaxed) {
+            true => Err(CallError::Closed),
+            false => Ok(()),
+        }
+    }
+
     /// 发到场所 `venue`（频道）时实际发到哪个频道：她回的、引用的那一条在这个频道的子区里的，发到那个子区；不然发在频道里。
     fn channel(&self, venue: &Id, messages: [Option<&str>; 2]) -> String {
         messages
@@ -125,6 +133,45 @@ impl Link for Bot {
                 return Err(CallError::Closed);
             }
             crate::media::located(&self.rest, id, wait).await
+        })
+    }
+
+    fn recall<'a>(&'a self, to: &'a To, message: &'a str) -> Reply<'a, ()> {
+        // 撤回（施工 I-312）：撤得了撤不了由 Discord 说。
+        Box::pin(async move {
+            self.open()?;
+            crate::acts::recall(&self.rest, &self.known, to, message).await
+        })
+    }
+
+    fn recall_many<'a>(
+        &'a self,
+        to: &'a To,
+        messages: &'a [String],
+    ) -> Reply<'a, Vec<Result<(), CallError>>> {
+        // 几条的（施工 I-312）：同一个频道里不到两周的两条以上照批量删一次办。
+        Box::pin(async move {
+            self.open()?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+                });
+            Ok(crate::acts::recall_many(&self.rest, &self.known, to, messages, now).await)
+        })
+    }
+
+    fn react<'a>(
+        &'a self,
+        to: &'a To,
+        message: &'a str,
+        emoji: &'a str,
+        on: bool,
+    ) -> Reply<'a, ()> {
+        // 贴表情（施工 I-312）。
+        Box::pin(async move {
+            self.open()?;
+            crate::acts::react(&self.rest, &self.known, (to, message), (emoji, on)).await
         })
     }
 

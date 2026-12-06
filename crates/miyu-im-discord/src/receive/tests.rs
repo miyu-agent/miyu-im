@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use miyu_im::chat::{Event, Id, MediaKind, Piece, Posted};
 
-use super::event;
+use super::{deleted, event};
 use crate::known::{Known, Place};
 
 const ME: &str = "900";
@@ -210,4 +210,75 @@ fn images_can_be_fetched_and_other_attachments_are_placeholders() {
             (MediaKind::Sticker, Some("Wave"), false),
         ]
     );
+}
+
+#[test]
+fn deleted_messages_are_recalls_by_their_authors() {
+    let known = known();
+    // 先收到过：记着是谁发的、在哪。
+    for (id, channel, user) in [("7", "10", "300"), ("8", "11", "301"), ("9", "10", ME)] {
+        assert!(event(&me(), &said(id, channel, user, "x"), &known).is_some() || user == ME);
+    }
+    let recalled = |events: Vec<Event>| -> Vec<(Option<String>, String, i64)> {
+        events
+            .into_iter()
+            .map(|event| match event {
+                Event::Recalled(recall) => {
+                    assert_eq!(recall.by, recall.user, "平台不说谁删的：记成发的人");
+                    (
+                        recall.group.map(|group| group.as_str().to_string()),
+                        recall.user.as_str().to_string(),
+                        recall.message_id,
+                    )
+                }
+                other => panic!("不是撤回：{other:?}"),
+            })
+            .collect()
+    };
+    // 一条；子区里的算所属频道；她自己发的被删了也记。
+    let one = deleted(
+        &me(),
+        &json!({"id": "7", "channel_id": "10", "guild_id": "1"}),
+        &known,
+    );
+    assert_eq!(
+        recalled(one),
+        [(Some("10".to_string()), "300".to_string(), 7)]
+    );
+    let bulk = deleted(
+        &me(),
+        &json!({"ids": ["8", "9", "404"], "channel_id": "11", "guild_id": "1"}),
+        &known,
+    );
+    assert_eq!(
+        recalled(bulk),
+        [
+            (Some("10".to_string()), "301".to_string(), 8),
+            (Some("10".to_string()), ME.to_string(), 9),
+        ],
+        "没记着是谁发的那一条不交"
+    );
+    // 不是场所的频道里的不交。
+    assert!(
+        deleted(
+            &me(),
+            &json!({"id": "7", "channel_id": "20", "guild_id": "1"}),
+            &known
+        )
+        .is_empty()
+    );
+    // 私聊：对方发的记，她自己发的不记（不知道记在谁头上）。
+    let mut private = said("50", "70", "300", "在吗");
+    private.as_object_mut().expect("是对象").remove("guild_id");
+    assert!(event(&me(), &private, &known).is_some());
+    let gone = deleted(&me(), &json!({"id": "50", "channel_id": "70"}), &known);
+    assert_eq!(recalled(gone), [(None, "300".to_string(), 50)]);
+    known.placed(
+        "51",
+        Place {
+            channel: "70".to_string(),
+            author: ME.to_string(),
+        },
+    );
+    assert!(deleted(&me(), &json!({"id": "51", "channel_id": "70"}), &known).is_empty());
 }
