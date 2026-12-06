@@ -24,8 +24,11 @@ use miyu_im::chat::{Event, Id, Link};
 use miyu_im::driver::Gate;
 
 use crate::gateway::{self, Closed, Session};
+use crate::known::Known;
 use crate::link::Bot;
+use crate::receive;
 use crate::rest::{Failure, Rest};
+use crate::send::{self, Queue};
 use crate::session::{Conn, Ended, Step};
 use crate::settings::{Connection, Endpoints};
 
@@ -153,6 +156,10 @@ pub async fn run(
         }
     };
     shared.update(|state| state.content = Some(content));
+    // 收的时候记下频道表、名字、哪一条在哪，发的时候照它们（施工 I-307）；发的那条队整个连接一条，重连不换。
+    let known = Arc::new(Known::default());
+    let (queue, writer) = send::queue(rest.clone(), Arc::clone(&known), bot.as_str().to_string());
+    tokio::spawn(writer);
     let mut session: Option<Session> = None;
     let mut registered: Option<Registered> = None;
     let (mut backoff, mut lost) = (BACKOFF.0, 0u32);
@@ -187,12 +194,19 @@ pub async fn run(
                         shared.update(|state| state.guilds = Some(guilds));
                     }
                     "RESUMED" => {}
-                    // 别的事（消息这些）随后面几步认（施工 I-307 起）。
-                    _ => continue,
+                    // 别的事：频道表照它记，消息认成宿主的事交过去（施工 I-307）。
+                    _ => {
+                        if let Some(event) = heard(&bot, &kind, &data, &known)
+                            && !gate.inbound(event).await
+                        {
+                            return Ok(());
+                        }
+                        continue;
+                    }
                 }
                 (backoff, lost) = (BACKOFF.0, 0);
                 if registered.is_none() {
-                    registered = register(&gate, (&bot, &name), &rest).await;
+                    registered = register(&gate, (&bot, &name), (&known, &queue)).await;
                     if registered.is_none() {
                         return Ok(());
                     }
@@ -246,6 +260,24 @@ pub async fn run(
         };
         tokio::time::sleep(wait).await;
     }
+}
+
+/// Gateway 推来的一件事 `kind`（内容 `data`）：服务器、频道、身份组的照它记进 `known`；消息认成宿主的事交回，别的是空的。
+fn heard(bot: &Id, kind: &str, data: &Value, known: &Known) -> Option<Event> {
+    let id = || data["id"].as_str().unwrap_or_default();
+    match kind {
+        "GUILD_CREATE" | "GUILD_UPDATE" => known.guild(data, bot.as_str()),
+        // 带 `unavailable` 的是平台那边一时出不来，不是被移出：频道表留着。
+        "GUILD_DELETE" if data["unavailable"] != true => known.forget_guild(id()),
+        "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
+            known.channel(data, None);
+        }
+        "CHANNEL_DELETE" | "THREAD_DELETE" => known.forget_channel(id()),
+        "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => known.role(&data["role"], bot.as_str()),
+        "MESSAGE_CREATE" => return receive::event(bot, data, known),
+        _ => {}
+    }
+    None
 }
 
 /// 报毛病 `trouble`、不连着。
@@ -331,8 +363,13 @@ pub fn content_on(application: &Value) -> bool {
 }
 
 /// 把号 `bot` 登记进宿主的 `Bots`，告诉宿主连上了。宿主不收了（桥在停）交回空的。
-async fn register(gate: &Arc<Gate>, (bot, name): (&Id, &str), rest: &Rest) -> Option<Registered> {
-    let link: Arc<dyn Link> = Arc::new(Bot::new(name.to_string(), rest.clone()));
+async fn register(
+    gate: &Arc<Gate>,
+    (bot, name): (&Id, &str),
+    (known, queue): (&Arc<Known>, &Queue),
+) -> Option<Registered> {
+    let link: Arc<dyn Link> =
+        Arc::new(Bot::new(name.to_string(), Arc::clone(known), queue.clone()));
     if let Some(old) = gate.bots().insert(bot.clone(), Arc::clone(&link)) {
         old.close();
     }
