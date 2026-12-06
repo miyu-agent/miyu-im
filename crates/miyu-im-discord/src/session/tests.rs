@@ -62,10 +62,17 @@ async fn events_come_through_and_heartbeats_carry_the_last_sequence() {
             json!({"op": 0, "t": "READY", "s": 1, "d": {"session_id": "s"}}),
         )
         .await;
-        // 之后的心跳带着收到的序号；回了 ACK 的接着跳。
-        for _ in 0..2 {
+        // 之后的心跳带着收到的序号；回了 ACK 的接着跳。头一次心跳的时刻是错开的，可能比 `READY` 早、带的是空的（施工 I-317：
+        // 原来断言每一次都带 1，慢机器上偶发红）：等到带着 1 的两次，早到的那一次照样回 ACK。
+        let mut carried = 0;
+        while carried < 2 {
             let beat = heard(&mut server).await;
-            assert_eq!(beat, json!({"op": 1, "d": 1}));
+            assert_eq!(beat["op"], 1, "{beat}");
+            if beat["d"] == 1 {
+                carried += 1;
+            } else {
+                assert_eq!(beat["d"], Value::Null, "{beat}");
+            }
             say(&mut server, json!({"op": 11})).await;
         }
         // 平台要一次心跳的马上发。
