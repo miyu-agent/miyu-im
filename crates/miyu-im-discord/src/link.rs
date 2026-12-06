@@ -175,6 +175,14 @@ impl Link for Bot {
         })
     }
 
+    fn typing<'a>(&'a self, to: &'a To, message: &'a str) -> Reply<'a, ()> {
+        // 正在输入（施工 I-313）。
+        Box::pin(async move {
+            self.open()?;
+            crate::acts::typing(&self.rest, &self.known, to, message).await
+        })
+    }
+
     fn local_files(&self) -> bool {
         // 驱动和 im 在同一个进程：传文件交本机的路径，这里自己读了传（施工 I-311，同 Telegram）。
         true

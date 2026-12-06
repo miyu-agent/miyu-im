@@ -136,6 +136,20 @@ pub async fn react(
         .map_err(failed)
 }
 
+/// 在 `to` 那里显示一会儿「正在输入」（施工 I-313，设计 14 第 3.8 节）：她在回编号是 `message` 的那一条，那一条在子区里的显示在
+/// 那个子区。`POST /channels/{频道}/typing`，平台那边 10 秒后自己消失。
+///
+/// # Errors
+///
+/// 同 [`recall`]。
+pub async fn typing(rest: &Rest, known: &Known, to: &To, message: &str) -> Result<(), CallError> {
+    let channel = channel(known, to, message).ok_or_else(no_channel)?;
+    rest.call("POST", &format!("/channels/{channel}/typing"), None, CALL)
+        .await
+        .map(|_| ())
+        .map_err(failed)
+}
+
 /// 照 URL 路径的写法转义：字母、数字、`-_.~` 留着，别的每个字节写成 `%XX`。
 pub fn escaped(text: &str) -> String {
     let mut out = String::new();

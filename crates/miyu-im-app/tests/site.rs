@@ -330,7 +330,10 @@ async fn the_channel_lists_connections_and_says_when_they_change() {
     // Discord 的）什么都做得到。
     let caps: Vec<&str> = miyu_im::chat::CAPS
         .iter()
-        .filter(|cap| !matches!(cap, miyu_im::chat::Cap::Menu | miyu_im::chat::Cap::Markdown))
+        .filter(|cap| {
+            use miyu_im::chat::Cap;
+            !matches!(cap, Cap::Menu | Cap::Markdown | Cap::Typing)
+        })
         .map(|cap| cap.name())
         .collect();
     assert!(u128::from(since) + 1000 >= before, "{listed}");
