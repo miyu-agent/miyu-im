@@ -45,6 +45,8 @@ async fn the_picture_of_the_message_calling_her_reaches_her() {
         .calls()
         .into_iter()
         .map(|(method, path, _)| format!("{method} {path}"))
+        // 只看取的那两次：判过要回的那一条上宿主还会贴、摘一个表情（施工 I-312 起 Discord 贴得了）。
+        .filter(|call| call.starts_with("GET "))
         .filter(|call| call.contains("1300000000000000070") || call.contains("/attachments/"))
         .collect();
     assert_eq!(

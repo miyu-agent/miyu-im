@@ -13,6 +13,7 @@ use miyu_im::toolset::common::{glance, history, ranking, send_file, usage};
 use miyu_im::toolset::{Answers, Call, Decl, Effect, Planned, Reach, ToolSet, send_request};
 use serde_json::{Map, Value};
 
+mod acts;
 mod mention;
 mod quote;
 #[cfg(test)]
@@ -45,6 +46,12 @@ pub const GLANCE: &str = "dc_glance";
 /// 往这个场所传她工作区里的一份文件（施工 I-311，同 `tg_send_file`）：放开的会话不限工作区（LV-4）。
 pub const SEND_FILE: &str = "dc_send_file";
 
+/// 撤回（施工 I-312，同 `qq_recall`）：撤她给的那几条，没给的撤叫她做的那条引用的那一条；私聊里能照 `group` 指到频道里撤。
+pub const RECALL: &str = "dc_recall";
+
+/// 贴表情（施工 I-312）。
+pub const REACT: &str = "dc_react";
+
 /// `user` 写错时答的。
 const BAD_USER: &str = "user must be a Discord user id or a name";
 
@@ -55,7 +62,7 @@ const VENUES: &[&str] = &["private", "group"];
 const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。
-const TOOLS: [Decl; 9] = [
+const TOOLS: [Decl; 11] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -101,10 +108,20 @@ const TOOLS: [Decl; 9] = [
         access: Access::Venue,
         venues: EVERYWHERE,
     },
+    Decl {
+        name: RECALL,
+        access: Access::Venue,
+        venues: VENUES,
+    },
+    Decl {
+        name: REACT,
+        access: Access::Venue,
+        venues: VENUES,
+    },
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 40] = [
+const ANSWERS: [(&str, &[&str]); 44] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     ("activity", &["count", "days", "list"]),
@@ -147,6 +164,11 @@ const ANSWERS: [(&str, &[&str]); 40] = [
     ("link", &["path"]),
     ("not-local", &[]),
     ("unsendable", &[]),
+    // 撤回、贴表情（施工 I-312）。
+    ("recalled", &[]),
+    ("batch", &["done", "total"]),
+    ("reacted", &[]),
+    ("no-quote", &[]),
 ];
 
 /// Discord 的一套工具。
@@ -196,6 +218,11 @@ impl ToolSet for DcTools {
         connected(config)
     }
 
+    fn aims(&self, tool: &str) -> bool {
+        // 撤回只在频道、私聊里用（不进终端），私聊里能照 `group` 指到频道里撤（同 QQ，施工 I-299）。
+        tool == RECALL
+    }
+
     fn plugin(&self, tool: &str) -> Option<&'static str> {
         (tool == GLANCE).then_some(miyu_im::toolset::GLANCE_PLUGIN)
     }
@@ -215,6 +242,8 @@ impl ToolSet for DcTools {
             TOKEN_USAGE => usage::usage(call, BAD_USER),
             GLANCE => glance::glance(&call),
             SEND_FILE => send_file::send_file(&call, self.upload),
+            RECALL => acts::recall(call),
+            REACT => acts::react(call),
             // 「这一轮不说话」im 的读的一头当场答，到不了这里；照说不会。
             SKIP_REPLY => Planned::Now(call.answers.say("skipped", &[], false)),
             // im 只交这一套里有的：照说不会。

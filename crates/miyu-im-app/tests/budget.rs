@@ -66,12 +66,14 @@ const TG_TOOLS: [&str; 11] = [
 const DC_BUDGET: usize = BUDGET;
 
 /// Discord 的工具：一件一份说明（说话、记录八件；撤回、贴表情、传文件随后面的步子加）。
-const DC_TOOLS: [&str; 9] = [
+const DC_TOOLS: [&str; 11] = [
     "dc_activity_ranking",
     "dc_chat_history",
     "dc_glance",
     "dc_mention",
     "dc_quote",
+    "dc_react",
+    "dc_recall",
     "dc_send",
     "dc_send_file",
     "dc_skip_reply",

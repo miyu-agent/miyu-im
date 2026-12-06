@@ -196,10 +196,10 @@ pub async fn run(
                     "RESUMED" => {}
                     // 别的事：频道表照它记，消息认成宿主的事交过去（施工 I-307）。
                     _ => {
-                        if let Some(event) = heard(&bot, &kind, &data, &known)
-                            && !gate.inbound(event).await
-                        {
-                            return Ok(());
+                        for event in heard(&bot, &kind, &data, &known) {
+                            if !gate.inbound(event).await {
+                                return Ok(());
+                            }
                         }
                         continue;
                     }
@@ -262,8 +262,8 @@ pub async fn run(
     }
 }
 
-/// Gateway 推来的一件事 `kind`（内容 `data`）：服务器、频道、身份组的照它记进 `known`；消息认成宿主的事交回，别的是空的。
-fn heard(bot: &Id, kind: &str, data: &Value, known: &Known) -> Option<Event> {
+/// Gateway 推来的一件事 `kind`（内容 `data`）：服务器、频道、身份组的照它记进 `known`；消息、删消息认成宿主的事交回，别的是空的。
+fn heard(bot: &Id, kind: &str, data: &Value, known: &Known) -> Vec<Event> {
     let id = || data["id"].as_str().unwrap_or_default();
     match kind {
         "GUILD_CREATE" | "GUILD_UPDATE" => known.guild(data, bot.as_str()),
@@ -274,10 +274,12 @@ fn heard(bot: &Id, kind: &str, data: &Value, known: &Known) -> Option<Event> {
         }
         "CHANNEL_DELETE" | "THREAD_DELETE" => known.forget_channel(id()),
         "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => known.role(&data["role"], bot.as_str()),
-        "MESSAGE_CREATE" => return receive::event(bot, data, known),
+        "MESSAGE_CREATE" => return receive::event(bot, data, known).into_iter().collect(),
+        // 别人删了消息（施工 I-312）：记成撤回。
+        "MESSAGE_DELETE" | "MESSAGE_DELETE_BULK" => return receive::deleted(bot, data, known),
         _ => {}
     }
-    None
+    Vec::new()
 }
 
 /// 报毛病 `trouble`、不连着。

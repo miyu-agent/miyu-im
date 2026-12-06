@@ -1,0 +1,4 @@
+{
+  "description": "Recall msgs, else the one quoted by the message you are answering.",
+  "parameters": {"type":"object","properties":{"msgs":{"type":"array","items":{"type":"string"}},"group":{"type":"string"}}}
+}

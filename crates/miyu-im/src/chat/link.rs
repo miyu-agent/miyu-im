@@ -219,6 +219,22 @@ pub trait Link: Send + Sync + fmt::Debug {
         unsupported()
     }
 
+    /// 撤回 `to` 那里的几条 `messages`（施工 I-312）：交回每一条的结局，照给的先后。默认一条一条撤（[`Link::recall`]）；平台有
+    /// 「一次删几条」的（Discord 的批量删）自己写，办不成的照旧一条一条来。
+    fn recall_many<'a>(
+        &'a self,
+        to: &'a To,
+        messages: &'a [String],
+    ) -> Reply<'a, Vec<Result<(), CallError>>> {
+        Box::pin(async move {
+            let mut done = Vec::with_capacity(messages.len());
+            for message in messages {
+                done.push(self.recall(to, message).await);
+            }
+            Ok(done)
+        })
+    }
+
     /// 在群 `group` 里禁言号是 `user` 的人 `seconds` 秒，0 是解禁（施工 O-31）。
     fn mute<'a>(&'a self, group: &'a Id, user: &'a Id, seconds: u64) -> Reply<'a, ()> {
         let _ = (group, user, seconds);
