@@ -11,6 +11,7 @@ mod content;
 mod gateway;
 mod known;
 mod link;
+mod media;
 mod probe;
 mod receive;
 mod rest;
@@ -19,11 +20,14 @@ mod send;
 mod session;
 pub mod settings;
 mod socket;
+pub mod tools;
 
 use std::sync::Arc;
 
 use miyu_im::chat::{Cap, Platform};
 use miyu_im::driver::{Driver, Gate, Probing, Started, TokenTable};
+use miyu_im::toolset::ToolSet;
+use miyu_im::tuning::Tuning;
 use serde_json::{Map, Value};
 
 pub use rest::Failure;
@@ -41,8 +45,8 @@ impl Driver for Discord {
     }
 
     fn caps(&self) -> &'static [Cap] {
-        // Markdown 原样发、长文不画图（I-307）；别的随后面几步加（设计 14 第五节）。
-        &[Cap::Markdown]
+        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；别的随后面几步加（设计 14 第五节）。
+        &[Cap::Markdown, Cap::Media, Cap::Upload]
     }
 
     fn settings(&self) -> &'static [&'static str] {
@@ -63,6 +67,11 @@ impl Driver for Discord {
 
     fn probe(&self, params: Value, config: Map<String, Value>) -> Probing {
         Box::pin(probe::probe(params, config))
+    }
+
+    fn toolset(&self, tuning: &Tuning) -> Option<Arc<dyn ToolSet>> {
+        // 说话、记录八件（I-310），传文件（I-311，照 `bridge.json` 的 `upload_seconds` 清 `outbox/`）；撤回、贴表情随 I-312。
+        Some(Arc::new(tools::DcTools::new(tuning.upload())))
     }
 
     fn start(&self, gate: Arc<Gate>) -> Started {

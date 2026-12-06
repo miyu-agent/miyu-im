@@ -87,3 +87,21 @@ pub async fn until_dc(open: &mut Channel, wanted: impl Fn(&Value) -> bool) -> Va
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
+
+/// 同 [`started_chatting`]，场所规则（`venues.d/80-test.toml`）照 `rules` 写：工具的测试里频道只在被叫时回，别人随口说的只记下。
+pub async fn started_ruled(
+    fake: &FakeDiscord,
+    script: Script,
+    cards: Option<&str>,
+    rules: &str,
+) -> (Home, Channel) {
+    let extra = format!(
+        "dc.tokens = [{{ secret = \"dc\" }}]\ndc.api = \"{}\"\ndc.gateway = \"{}\"",
+        fake.api, fake.gateway
+    );
+    started_configured(&extra, script, (cards, ""), (rules, None)).await
+}
+
+/// 频道只在被叫时回（不过判官）：别人随口说的只记下（同 Telegram 的 `WHEN_CALLED`，施工 I-310）。
+pub const WHEN_CALLED: &str =
+    "[[rule]]\nmatch = { kind = \"group\" }\ndiscipline = \"when-called\"\n";

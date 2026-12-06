@@ -8,6 +8,7 @@
 //!   （[`FakeDiscord::heard`]）。测试能把连着的那一条掐断（[`FakeDiscord::cut`]）、照关闭码关（[`FakeDiscord::close`]）、交一件事
 //!   （[`FakeDiscord::dispatch`]）。
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -57,6 +58,10 @@ struct State {
     seq: u64,
     /// 经 REST 发了几条消息。
     sent: u64,
+    /// 取得到的消息：`/channels/<频道>/messages/<编号>` → 内容。
+    stocked: HashMap<String, Value>,
+    /// 附件的地址（路径）→ 字节。
+    files: HashMap<String, Vec<u8>>,
 }
 
 /// 一个跑着的假 Discord。
@@ -108,6 +113,22 @@ impl FakeDiscord {
     /// REST 都答 401（令牌被重置了）。
     pub fn unauthorized(&self) {
         self.lock().unauthorized = true;
+    }
+
+    /// 放一条取得到的消息（施工 I-311，`GET /channels/<频道>/messages/<编号>` 答它）。
+    pub fn stock(&self, channel: &str, message: &Value) {
+        let id = message["id"].as_str().expect("有编号");
+        self.lock().stocked.insert(
+            format!("/channels/{channel}/messages/{id}"),
+            message.clone(),
+        );
+    }
+
+    /// 放一份附件，交回它的地址（假的签名地址，在这台假服务器上）。
+    pub fn file(&self, name: &str, bytes: Vec<u8>) -> String {
+        let path = format!("/attachments/{name}");
+        self.lock().files.insert(path.clone(), bytes);
+        format!("{}{path}", self.api.trim_end_matches("/api/v10"))
     }
 
     /// 到现在的 REST 调用：方法、路径、参数。
@@ -204,7 +225,7 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
     let mut parts = line.split_whitespace();
     let method = parts.next().unwrap_or_default().to_string();
     let path = parts.next().unwrap_or_default().to_string();
-    let (mut length, mut authorization) = (0, String::new());
+    let (mut length, mut authorization, mut kind) = (0, String::new(), String::new());
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).await.unwrap_or(0) == 0 || header == "\r\n" {
@@ -215,6 +236,8 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
                 length = value.trim().parse().unwrap_or(0);
             } else if name.eq_ignore_ascii_case("authorization") {
                 authorization = value.trim().to_string();
+            } else if name.eq_ignore_ascii_case("content-type") {
+                kind = value.trim().to_string();
             }
         }
     }
@@ -222,7 +245,27 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
     if reader.read_exact(&mut body).await.is_err() {
         return;
     }
-    let params: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    // 发图、发文件是 `multipart/form-data`（施工 I-311）：`payload_json` 那一格照 JSON 读，文件那一格记成 `file`。
+    let params: Value = match kind.split_once("boundary=") {
+        Some((_, boundary)) => form(&body, boundary),
+        None => serde_json::from_slice(&body).unwrap_or(Value::Null),
+    };
+    // 附件的地址（[`FakeDiscord::file`]）：不带令牌，交回字节。
+    let stocked = fake.lock().files.get(&path).cloned();
+    if let Some(bytes) = stocked {
+        fake.lock().calls.push((method, path, Value::Null));
+        let mut response = format!(
+            "HTTP/1.1 200 X\r\ncontent-type: application/octet-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            bytes.len()
+        )
+        .into_bytes();
+        response.extend_from_slice(&bytes);
+        let mut stream = reader.into_inner();
+        if stream.write_all(&response).await.is_ok() {
+            drop(stream.shutdown().await);
+        }
+        return;
+    }
     let path = path.strip_prefix("/api/v10").unwrap_or(&path).to_string();
     let (status, reply) = {
         let mut state = fake.lock();
@@ -240,6 +283,8 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
                     "approximate_guild_count": 2,
                 }),
                 ("GET", "/gateway/bot") => json!({"url": fake.gateway, "shards": 1}),
+                // 取一条消息（施工 I-311）：照 [`FakeDiscord::stock`] 放的答。
+                ("GET", path) if state.stocked.contains_key(path) => state.stocked[path].clone(),
                 // 开私聊频道（施工 I-307）：号照对方的号编。
                 ("POST", "/users/@me/channels") => {
                     json!({"id": format!("77{}", state.calls.len()), "type": 1})
@@ -265,6 +310,52 @@ async fn answer(stream: TcpStream, fake: FakeDiscord) {
     if stream.write_all(&response).await.is_ok() {
         drop(stream.shutdown().await);
     }
+}
+
+/// 读 `multipart/form-data` 的正文：`payload_json` 那一格的 JSON，加上文件那一格记成 `file: {filename, bytes（几个字节）, base64}`。
+fn form(body: &[u8], boundary: &str) -> Value {
+    use base64::Engine;
+    let find =
+        |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).position(|part| part == needle);
+    let mark = format!("--{boundary}");
+    let mut read = json!({});
+    let mut rest = body;
+    while let Some(at) = find(rest, mark.as_bytes()) {
+        rest = &rest[at + mark.len()..];
+        let Some(head_end) = find(rest, b"\r\n\r\n") else {
+            break;
+        };
+        let head = String::from_utf8_lossy(&rest[..head_end]).to_string();
+        let content = &rest[head_end + 4..];
+        let Some(end) = find(content, format!("\r\n{mark}").as_bytes()) else {
+            break;
+        };
+        let value = &content[..end];
+        let pick = |key: &str| {
+            head.split(&format!("{key}=\""))
+                .nth(1)
+                .and_then(|tail| tail.split('"').next())
+                .map(str::to_string)
+        };
+        match (pick("name").as_deref(), pick("filename")) {
+            (Some("payload_json"), _) => {
+                if let Ok(Value::Object(fields)) = serde_json::from_slice::<Value>(value) {
+                    for (key, field) in fields {
+                        read[key] = field;
+                    }
+                }
+            }
+            (Some(_), Some(filename)) => {
+                read["file"] = json!({
+                    "filename": filename,
+                    "bytes": value.len(),
+                    "base64": base64::engine::general_purpose::STANDARD.encode(value),
+                });
+            }
+            _ => {}
+        }
+    }
+    read
 }
 
 /// 一条连进来的 Gateway。

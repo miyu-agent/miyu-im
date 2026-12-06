@@ -11,6 +11,7 @@
 //! - 发到哪个频道：场所是频道，她回的、引用的那一条在子区里的发到那个子区（[`Known::place`]），不然发在频道里。私聊照对方的号开
 //!   私聊频道（`POST /users/@me/channels`），开过的记着。
 //! - 发出去的每一条记下在哪（别人回它时找得到子区）。
+//! - 图、文件（施工 I-311，[`crate::media`]）排在同一条队里，照 `multipart/form-data` 传；要 @ 的人写在同一条的字里。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use miyu_im::chat::{CallError, DETAIL, Lead};
 
 use crate::known::{Known, Place};
+use crate::media::{Upload, form};
 use crate::rest::{Failure, Rest};
 
 /// 一条最多多少个 UTF-16 单位。
@@ -35,6 +37,9 @@ const INFO: usize = 20;
 /// 一次调用最多等多久（连限流的等在内）。
 const CALL: Duration = Duration::from_secs(30);
 
+/// 传一份图、文件最多等多久（最大 20 MiB）。
+const UPLOAD: Duration = Duration::from_secs(120);
+
 /// 发到哪。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -48,8 +53,10 @@ pub enum Target {
 pub struct Job {
     /// 发到哪。
     pub target: Target,
-    /// 几段字，每段 ≤ [`LIMIT`]。
+    /// 几段字，每段 ≤ [`LIMIT`]。带着图、文件的只有第一段，是它的说明（要 @ 的人，没有的是空字）。
     pub parts: Vec<String>,
+    /// 一起发的图、文件（施工 I-311）：跟第一段同一条消息。
+    pub file: Option<Upload>,
     /// 引用的那一条的编号（只第一段带）。
     pub reply: Option<String>,
     /// 真的叫到的人的号。
@@ -113,10 +120,11 @@ async fn deliver(
     for (index, part) in job.parts.iter().enumerate() {
         let first = index == 0;
         let body = body(part, first.then_some(job));
-        let reply = rest
-            .call("POST", &path, Some(&body), CALL)
-            .await
-            .map_err(failed)?;
+        let reply = match job.file.as_ref().filter(|_| first) {
+            Some(upload) => rest.post_form(&path, form(&body, upload), UPLOAD).await,
+            None => rest.call("POST", &path, Some(&body), CALL).await,
+        }
+        .map_err(failed)?;
         if let Some(id) = reply["id"].as_str() {
             known.placed(
                 id,

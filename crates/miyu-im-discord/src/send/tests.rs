@@ -117,6 +117,7 @@ fn only_listed_people_are_ever_pinged() {
     let job = Job {
         target: Target::Channel("10".to_string()),
         parts: vec![],
+        file: None,
         reply: Some("7".to_string()),
         users: vec!["301".to_string()],
         replied: true,

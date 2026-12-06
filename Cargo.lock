@@ -1720,6 +1720,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "toml",
  "tracing",
 ]
 

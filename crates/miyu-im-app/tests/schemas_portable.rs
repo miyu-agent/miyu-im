@@ -7,9 +7,10 @@ use std::path::Path;
 use serde_json::Value;
 
 /// 工具说明所在的目录（相对仓库根）。
-const DIRS: [&str; 3] = [
+const DIRS: [&str; 4] = [
     "im/data/onebot/tools",
     "im/data/telegram/tools",
+    "im/data/discord/tools",
     "im-sponsor/data/tools",
 ];
 

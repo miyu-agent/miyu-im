@@ -3,12 +3,17 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use tokio::sync::oneshot;
 
-use miyu_im::chat::{CallError, Id, Implementation, Link, Outgoing, Pending, Reply, To};
+use miyu_im::chat::{
+    CallError, Fetch, Id, Implementation, Lead, Link, Located, Outgoing, Pending, Reply, To,
+};
 
 use crate::known::Known;
+use crate::media::Upload;
+use crate::rest::Rest;
 use crate::send::{Job, Queue, Target, prepared};
 
 /// 一个机器人的连接。
@@ -16,6 +21,8 @@ use crate::send::{Job, Queue, Target, prepared};
 pub struct Bot {
     /// 机器人的名字（全局显示名，没有的照用户名）。
     name: String,
+    /// 调用口：取带的东西（施工 I-311）。
+    rest: Rest,
     /// 驱动记着的（频道表、哪一条在哪）。
     known: Arc<Known>,
     /// 发的那条队。
@@ -26,9 +33,10 @@ pub struct Bot {
 
 impl Bot {
     /// 照认出来的名字、记着的、发的那条队造一个。
-    pub(crate) fn new(name: String, known: Arc<Known>, queue: Queue) -> Bot {
+    pub(crate) fn new(name: String, rest: Rest, known: Arc<Known>, queue: Queue) -> Bot {
         Bot {
             name,
+            rest,
             known,
             queue,
             closed: AtomicBool::new(false),
@@ -49,24 +57,46 @@ impl Bot {
 
 impl Link for Bot {
     fn begin<'a>(&'a self, to: To, outgoing: Outgoing<'a>) -> Reply<'a, Pending> {
-        // 字（I-307）；图、文件随 I-311；合并转发 Discord 没有，答做不到（能力表不报）。
-        let job = match outgoing {
-            Outgoing::Text { text, lead } => {
-                let (parts, users, replied) = prepared(text, lead, &self.known);
-                let target = match &to {
-                    To::Private(user) => Target::Private(user.as_str().to_string()),
-                    To::Group(venue) => Target::Channel(
-                        self.channel(venue, [lead.reply.as_deref(), lead.answers.as_deref()]),
-                    ),
-                };
-                Ok((target, parts, lead.reply.clone(), users, replied))
+        // 字（I-307）；图、长文画成的图、文件、语音（I-311，`crate::media`：都照附件发，带得了引用和 @）；合并转发 Discord 没有，
+        // 答做不到（能力表不报）。
+        let none = Lead::default();
+        let (text, lead, file) = match outgoing {
+            Outgoing::Text { text, lead } => (text, lead, None),
+            Outgoing::Image { file, lead, .. } | Outgoing::Picture { file, lead } => {
+                ("", lead, Some(Upload::image(file)))
             }
-            _ => Err(CallError::Unsupported),
+            Outgoing::Upload { file, name } => ("", &none, Some(Upload::file(file, name))),
+            Outgoing::Voice {
+                file, name, lead, ..
+            } => ("", lead, Some(Upload::file(file, name))),
+            Outgoing::Forward { .. } => return Box::pin(async { Err(CallError::Unsupported) }),
         };
+        let file = match file.transpose() {
+            Ok(file) => file,
+            Err(detail) => {
+                return Box::pin(async move {
+                    Err(CallError::Failed {
+                        said: detail.clone(),
+                        message: detail,
+                    })
+                });
+            }
+        };
+        let (mut parts, users, replied) = prepared(text, lead, &self.known);
+        if file.is_some() {
+            // 图、文件只一条：说明只有要 @ 的人，拆不出第二段。
+            parts.truncate(1);
+        }
+        let target = match &to {
+            To::Private(user) => Target::Private(user.as_str().to_string()),
+            To::Group(venue) => Target::Channel(
+                self.channel(venue, [lead.reply.as_deref(), lead.answers.as_deref()]),
+            ),
+        };
+        let reply = lead.reply.clone();
         let closed = self.closed.load(Ordering::Relaxed);
         let queue = self.queue.clone();
         Box::pin(async move {
-            let (target, parts, reply, users, replied) = job?;
             if closed {
                 return Err(CallError::Closed);
             }
@@ -74,6 +104,7 @@ impl Link for Bot {
             let job = Job {
                 target,
                 parts,
+                file,
                 reply,
                 users,
                 replied,
@@ -84,6 +115,22 @@ impl Link for Bot {
                 Box::pin(async move { answered.await.unwrap_or(Err(CallError::Closed)) });
             Ok(pending)
         })
+    }
+
+    fn fetch<'a>(&'a self, fetch: Fetch, id: &'a str, wait: Duration) -> Reply<'a, Located> {
+        // 收到的图（施工 I-311）：编号是「频道/消息/附件」，重新取那一条拿新的地址再下。
+        let _ = fetch;
+        Box::pin(async move {
+            if self.closed.load(Ordering::Relaxed) {
+                return Err(CallError::Closed);
+            }
+            crate::media::located(&self.rest, id, wait).await
+        })
+    }
+
+    fn local_files(&self) -> bool {
+        // 驱动和 im 在同一个进程：传文件交本机的路径，这里自己读了传（施工 I-311，同 Telegram）。
+        true
     }
 
     fn group_name<'a>(&'a self, group: &'a Id) -> Reply<'a, Option<String>> {

@@ -7,6 +7,8 @@ mod connections;
 mod context_style;
 mod discord;
 mod discord_chat;
+mod discord_media;
+mod discord_tools;
 mod support;
 
 mod access_cli;

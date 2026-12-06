@@ -185,7 +185,7 @@ fn system_messages_and_channels_that_are_not_venues_are_dropped() {
 }
 
 #[test]
-fn attachments_and_stickers_are_placeholders() {
+fn images_can_be_fetched_and_other_attachments_are_placeholders() {
     let known = known();
     let mut message = said("7", "10", "300", "");
     message["attachments"] = json!([
@@ -204,7 +204,7 @@ fn attachments_and_stickers_are_placeholders() {
     assert_eq!(
         seen,
         [
-            (MediaKind::Image, Some("cat.png"), false),
+            (MediaKind::Image, Some("cat.png"), true),
             (MediaKind::Video, Some("clip.mp4"), false),
             (MediaKind::File, Some("报告.pdf"), false),
             (MediaKind::Sticker, Some("Wave"), false),
