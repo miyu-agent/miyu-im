@@ -65,6 +65,8 @@ pub struct Place {
 struct Inner {
     /// 服务器的名字。
     guilds: HashMap<String, String>,
+    /// 服务器的图标（`icon`，图片的哈希；没设图标的没有）。
+    icons: HashMap<String, String>,
     channels: HashMap<String, Channel>,
     /// 身份组：名字、是不是机器人自己那一个（`tags.bot_id` 是她）。
     roles: HashMap<String, (String, bool)>,
@@ -92,6 +94,11 @@ impl Known {
         if let Some(name) = guild["name"].as_str() {
             self.lock().guilds.insert(id.to_string(), name.to_string());
         }
+        // 图标（施工 I-323：页面的会话卡画它）：换了、去掉了的照新的。
+        match guild["icon"].as_str() {
+            Some(icon) => self.lock().icons.insert(id.to_string(), icon.to_string()),
+            None => self.lock().icons.remove(id),
+        };
         for channel in ["channels", "threads"]
             .into_iter()
             .flat_map(|key| guild[key].as_array().into_iter().flatten())
@@ -107,6 +114,7 @@ impl Known {
     pub fn forget_guild(&self, id: &str) {
         let mut inner = self.lock();
         inner.guilds.remove(id);
+        inner.icons.remove(id);
         inner.channels.retain(|_, channel| channel.guild != id);
     }
 
@@ -171,6 +179,18 @@ impl Known {
             .get(parent)
             .is_some_and(|parent| VENUES.contains(&parent.kind))
             .then(|| parent.clone())
+    }
+
+    /// 号是 `id` 的服务器、频道的图标在哪（施工 I-323）：（服务器号，图标的哈希）。频道没有自己的图标，照它在的服务器的；
+    /// 不认得的、服务器没设图标的是空的。
+    pub fn icon(&self, id: &str) -> Option<(String, String)> {
+        let inner = self.lock();
+        let guild = match inner.channels.get(id) {
+            Some(channel) => channel.guild.as_str(),
+            None => id,
+        };
+        let icon = inner.icons.get(guild)?;
+        Some((guild.to_string(), icon.clone()))
     }
 
     /// 频道 `channel` 在哪个服务器（施工 I-309：宿主照它让服务器的卡片管这个频道）；不认得的是空的。

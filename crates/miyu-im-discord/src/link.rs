@@ -211,6 +211,14 @@ impl Link for Bot {
         })
     }
 
+    fn avatar<'a>(
+        &'a self,
+        face: &'a miyu_im::chat::Face,
+    ) -> Reply<'a, Option<miyu_im::chat::Source>> {
+        // 头像（施工 I-323）：服务器的图标（频道照它在的服务器的）、人的头像，照这个连接的代理从 Discord 的图床取，交 base64。
+        Box::pin(async move { crate::media::avatar(&self.rest, &self.known, face).await })
+    }
+
     fn within(&self, group: &Id) -> Option<Id> {
         // 频道在哪个服务器（施工 I-309）：照频道表答。收消息时频道表里没有的频道不交给宿主（`receive`），所以交出去的消息
         // 宿主都问得到；重连不清表（`Known` 跟着连接的任务，不跟着一条 Gateway）。
