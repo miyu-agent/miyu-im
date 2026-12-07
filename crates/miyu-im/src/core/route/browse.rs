@@ -16,17 +16,17 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::Route;
-use super::cards::lists;
 use crate::chat::{Bots, Id, To};
 use crate::core::Answerer;
 use crate::core::caller::Caller;
 use crate::core::methods::{SESSIONS_DELETE as DELETE, SESSIONS_LIST as LIST};
 use crate::core::reason;
-use crate::rules::Scope;
 
-/// 桥认得的一个场所会话：收进它的机器人号、对方。
+/// 桥认得的一个场所会话：在哪个平台、收进它的机器人号、对方。
 #[derive(Clone)]
 struct Known {
+    /// 平台的名字（施工 I-321：原来一律写第一个平台的，Telegram、Discord 的卡上「查看会话」照平台找不到）。
+    platform: &'static str,
     bot: Id,
     to: To,
     /// 是这个场所此刻的主线会话（施工 I-232）。
@@ -47,6 +47,7 @@ impl Route {
             .iter()
             .map(|(session, peer)| {
                 let known = Known {
+                    platform: peer.platform.name(),
                     bot: peer.bot.clone(),
                     to: peer.to.clone(),
                     main: self.venues.get(peer.venue.as_str()) == Some(session),
@@ -55,8 +56,12 @@ impl Route {
             })
             .collect();
         if method == LIST {
-            // 页面的连接照平台分是 I-70 下的事：这时照卡片、后台页的那一个平台（`Route::card_venue`）。
-            let bots = self.card_bots(&Scope::platform(self.page_platform()));
+            // 每个平台连着的号（问群名、好友名用）；桥不认得的会话写第一个平台的。
+            let bots: Linked = self
+                .platforms
+                .iter()
+                .map(|platform| (platform.name(), self.platforms.bots(platform)))
+                .collect();
             let platform = self
                 .platforms
                 .first()
@@ -80,7 +85,7 @@ impl Route {
 /// `sessions.list`（模块的说明）。
 async fn listed(
     id: Value,
-    (known, bots, platform): (HashMap<String, Known>, std::sync::Arc<Bots>, String),
+    (known, bots, platform): (HashMap<String, Known>, Linked, String),
     caller: Caller,
     answerer: Answerer,
 ) {
@@ -91,16 +96,22 @@ async fn listed(
         answerer.refuse(&id, why);
         return;
     }
-    let names = lists(&bots, &caller).await;
-    let named = |rows: &[Value]| -> HashMap<Id, String> {
-        rows.iter()
-            .filter_map(|row| {
-                let id = serde_json::from_value::<Id>(row["id"].clone()).ok()?;
-                Some((id, row["name"].as_str()?.to_string()))
-            })
-            .collect()
-    };
-    let (groups, friends) = (named(&names.groups), named(&names.friends));
+    // 群名、好友名照平台分开记（几个平台的号一样也不串）：问每个平台连着的号。
+    let (mut groups, mut friends) = (Names::new(), Names::new());
+    for (platform, bots) in &bots {
+        for (_, link) in bots.all() {
+            for group in link.groups().await.unwrap_or_default() {
+                if let Some(name) = group.name {
+                    groups.entry((platform, group.id)).or_insert(name);
+                }
+            }
+            for friend in link.friends().await.unwrap_or_default() {
+                if let Some(name) = friend.name {
+                    friends.entry((platform, friend.id)).or_insert(name);
+                }
+            }
+        }
+    }
     let sessions = reply["result"]["sessions"]
         .as_array()
         .cloned()
@@ -111,24 +122,35 @@ async fn listed(
     );
 }
 
-/// 照桥认得的机器人号把 `venue.sessions` 的 `sessions` 分组（纯逻辑）：组照第一次出现的先后，组里照原来的先后（从新到旧）。
+/// 每个平台连着的号：（平台的名字，那个平台的连接）。
+type Linked = Vec<(&'static str, std::sync::Arc<Bots>)>;
+
+/// 名字的表：（平台，号）→ 名字。
+type Names = HashMap<(&'static str, Id), String>;
+
+/// 照桥认得的平台、机器人号把 `venue.sessions` 的 `sessions` 分组（纯逻辑）：组照第一次出现的先后，组里照原来的先后（从新到旧）。
+/// 桥不认得的归一组，平台写 `platform`。
 fn grouped(
     sessions: &[Value],
     known: &HashMap<String, Known>,
-    (groups, friends): (&HashMap<Id, String>, &HashMap<Id, String>),
+    (groups, friends): (&Names, &Names),
     platform: &str,
 ) -> Value {
-    let mut order: Vec<Option<Id>> = Vec::new();
-    let mut rows: HashMap<Option<Id>, Vec<Value>> = HashMap::new();
+    let mut order: Vec<Option<(&'static str, Id)>> = Vec::new();
+    let mut rows: HashMap<Option<(&'static str, Id)>, Vec<Value>> = HashMap::new();
     for one in sessions {
         let Some(session) = one["session"].as_str() else {
             continue;
         };
         let peer = known.get(session);
-        let bot = peer.map(|peer| peer.bot.clone());
-        let (kind, number, name) = match peer.map(|peer| &peer.to) {
-            Some(To::Group(group)) => ("group", Some(group), groups.get(group)),
-            Some(To::Private(user)) => ("private", Some(user), friends.get(user)),
+        let bot = peer.map(|peer| (peer.platform, peer.bot.clone()));
+        let (kind, number, name) = match peer.map(|peer| (peer.platform, &peer.to)) {
+            Some((on, To::Group(group))) => {
+                ("group", Some(group), groups.get(&(on, group.clone())))
+            }
+            Some((on, To::Private(user))) => {
+                ("private", Some(user), friends.get(&(on, user.clone())))
+            }
             None => ("unknown", None, None),
         };
         if !rows.contains_key(&bot) {
@@ -147,7 +169,11 @@ fn grouped(
         .into_iter()
         .map(|bot| {
             let sessions = rows.remove(&bot).unwrap_or_default();
-            json!({"platform": platform, "bot": bot, "sessions": sessions})
+            let (on, bot) = match bot {
+                Some((on, bot)) => (on, Some(bot)),
+                None => (platform, None),
+            };
+            json!({"platform": on, "bot": bot, "sessions": sessions})
         })
         .collect();
     json!({"connections": connections})

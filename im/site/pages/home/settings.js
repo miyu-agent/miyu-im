@@ -3,6 +3,7 @@
 // 填了的（已设的 Token 留空就不改，不把它的值拿到页面上）；经宿主的 connection.save 存。
 // 连接表（施工 I-81 下中）：给了连接表里那一项（`entry`）的，格里照它填，存照它的端口经 connection.edit 改；连接不止一个的多一个
 // 「删除这个连接」，点一次换成「再点一次删除」，再点才删（connection.remove）。没给的（连接表还没写过、原来那一个没设 Token）照旧。
+// 令牌表的连接（Telegram、Discord）只有一个也能删（施工 I-321：原来照 QQ 的连接数算，QQ 只有一个连接时它们删不掉）。
 import { element, say } from '../../shell/i18n.js';
 import { copy, openDialog, toast } from '../../shell/dialog.js';
 import { secretInput } from '../../shell/secret.js';
@@ -101,7 +102,9 @@ export async function openSettings(request, one, { entry = null, count = 0 } = {
   const cancel = element('button', 'btn ghost', say('dialog/cancel'));
   cancel.addEventListener('click', dialog.close);
   const foot = [element('span', 'grow'), cancel];
-  if (entry && count > 1) foot.unshift(removal(request, entry, dialog, failed));
+  // 令牌表的连接（Telegram、Discord，连接表里照机器人号认的）一个也能删；端口表的（QQ）最后一个不删。
+  const tokens = shown.settings.some((field) => field.kind === 'bot');
+  if (entry && (tokens || count > 1)) foot.unshift(removal(request, entry, dialog, failed));
   const save = element('button', 'btn primary', say('dialog/save'));
   save.addEventListener('click', async () => {
     const values = {};

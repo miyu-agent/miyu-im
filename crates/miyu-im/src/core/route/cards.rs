@@ -292,6 +292,9 @@ pub(super) async fn lists(bots: &Bots, caller: &Caller) -> Lists {
                 if let Some(within) = &group.within {
                     row["within"] = json!(within);
                 }
+                if let Some(section) = &group.section {
+                    row["section"] = json!(section);
+                }
                 (group.id.clone(), row)
             });
             groups.extend(entries(rows));

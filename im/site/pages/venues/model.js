@@ -59,7 +59,7 @@ export function entries(answer) {
 function channelsOf(id, known) {
   return known
     .filter((one) => one.within != null && String(one.within) === id)
-    .map((one) => ({ id: String(one.id), name: one.name || String(one.id) }));
+    .map((one) => ({ id: String(one.id), name: one.name || String(one.id), section: one.section || null }));
 }
 
 /** 群卡的先后：服务器也有卡的频道卡挪到那张服务器卡后面紧跟着（同一服务器的几张照原来的先后），别的不动。 */

@@ -146,6 +146,8 @@ pub struct Group {
     pub members: Option<u64>,
     /// 它的上一层的号（施工 I-308，同 [`Link::within`]：Discord 的频道在哪个服务器里）；没有上一层的是空的。
     pub within: Option<Id>,
+    /// 它在上一层里归在哪一组（施工 I-321：Discord 的频道在哪个分类下面），照原样；没有的是空的。驱动照平台上的先后交。
+    pub section: Option<String>,
 }
 
 /// 机器人的一个好友（[`Link::friends`]）。
