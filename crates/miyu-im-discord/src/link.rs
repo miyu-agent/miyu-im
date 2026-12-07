@@ -259,6 +259,21 @@ impl Link for Bot {
         })
     }
 
+    fn friends(&self) -> Reply<'_, Vec<miyu_im::chat::Friend>> {
+        // Discord 的机器人没有好友（施工 I-326）：交见过的人（在她在的频道、私聊里说过话的），页面新建私聊时照它列、私聊卡照它写名字。
+        Box::pin(async move {
+            let people = self.known.people().into_iter();
+            Ok(people
+                .filter_map(|(id, name)| {
+                    Some(miyu_im::chat::Friend {
+                        id: Id::new(&id)?,
+                        name: Some(name).filter(|name| !name.is_empty()),
+                    })
+                })
+                .collect())
+        })
+    }
+
     fn within(&self, group: &Id) -> Option<Id> {
         // 频道在哪个服务器（施工 I-309）：照频道表答。收消息时频道表里没有的频道不交给宿主（`receive`），所以交出去的消息
         // 宿主都问得到；重连不清表（`Known` 跟着连接的任务，不跟着一条 Gateway）。

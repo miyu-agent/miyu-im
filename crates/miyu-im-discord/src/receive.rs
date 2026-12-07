@@ -87,6 +87,10 @@ pub fn event(me: &Id, message: &Value, known: &Known) -> Option<Event> {
         poke: None,
     };
     let automated = author["bot"] == true || message["webhook_id"].is_string();
+    // 人说的话：记下见过他、那时叫什么（施工 I-326）。
+    if !automated && let Some(name) = &posted.name {
+        known.saw(user.as_str(), name);
+    }
     if message["guild_id"].is_string() {
         let group = Id::new(&known.venue(channel)?)?;
         return Some(match automated {

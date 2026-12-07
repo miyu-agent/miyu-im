@@ -111,7 +111,7 @@ export const PLATFORMS = {
         searchHint: () => say('platform/dc-group-search-hint'),
         newHint: () => say('platform/dc-new-group-hint'),
       },
-      private: {},
+      private: { searchHint: () => say('platform/dc-private-search-hint') },
     },
     checkRows,
     needsCheck: (probe) => !probe.content,
