@@ -151,16 +151,18 @@ fn answered(call: &Call, found: &[Value], everywhere: bool) -> Value {
 }
 
 /// 一条一行（纯逻辑）：`2026-10-20 14:03 小明 (40001) msg=123: 今晚打团本吗 [image] (reply to msg=99) (recalled)`；`me` 是她自己的
-/// 平台身份，`everywhere` 的时刻后面写 `group 31,`。
+/// 平台身份，`everywhere` 的时刻后面写 `qq group 31,`。
 fn line(one: &Value, me: Option<&str>, everywhere: bool) -> String {
     let at = one["at"].as_i64().unwrap_or_default();
     let mut line = clock(u64::try_from(at / 1000).unwrap_or_default());
     if everywhere {
         // 从右边拆：最后一段是号、倒数第二段是种类（施工 I-81 起中间多一段机器人号，号里没有 `:`）。
         let venue = one["venue"].as_str().unwrap_or_default();
+        // 几个平台的记录在一个库里（施工 I-329）：前头写是哪个平台的（场所编号的头一截）。
+        let platform = venue.split(':').next().unwrap_or_default();
         let mut parts = venue.rsplit(':');
         if let (Some(id), Some(kind)) = (parts.next(), parts.next()) {
-            line.push_str(&format!(" {kind} {id},"));
+            line.push_str(&format!(" {platform} {kind} {id},"));
         }
     }
     let sender = one["sender"].as_str().unwrap_or_default();

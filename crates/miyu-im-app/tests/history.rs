@@ -76,7 +76,7 @@ async fn she_searches_this_chat_and_only_an_admin_turn_searches_every_chat() {
     assert_eq!(status, "ok", "{text}");
     assert!(
         text.lines()
-            .any(|row| row.ends_with(" group 31, 小明 (40001) msg=101: 今晚打团本吗")),
+            .any(|row| row.ends_with(" qq group 31, 小明 (40001) msg=101: 今晚打团本吗")),
         "{text}"
     );
     stopped(home).await;

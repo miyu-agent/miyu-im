@@ -1,1 +1,3 @@
-Most messages in the last {days} day(s), top {count}: {list}
+{from} to {to} (today so far): {total} messages from {people} people.
+By day: {daily}
+Top {count}: {list}

@@ -21,6 +21,7 @@ use crate::chat::{Id, To};
 use crate::core::Answerer;
 use crate::core::Gone;
 use crate::rules::Toolset;
+use crate::toolset::common::ranking;
 use crate::toolset::{Answers, Blobs, Call, Done, Effect, NAME, Origin, Planned, Quote, clean};
 
 impl Route {
@@ -260,9 +261,13 @@ impl Route {
                     .reach((peer.platform, Some(peer.bot)), (to, text), answer)
                     .await;
             }
-            // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号。
+            // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号；施工 I-301 起还答哪几天（有记录
+            // 以前的那几天不算进去）、每天几条（`common::ranking::answered`）。
             Planned::Host(Effect::Ranking { days, limit }) => {
-                let counted = self.counters.days(&crate::counters::last_days(days));
+                let first = self.counters.first_day();
+                let mut dates = crate::counters::last_days(days);
+                dates.retain(|date| *date >= first);
+                let counted = self.counters.days(&dates);
                 let names: HashMap<Id, String> = match &peer.to {
                     To::Group(group) => self
                         .members
@@ -271,35 +276,22 @@ impl Route {
                         .collect(),
                     To::Private(_) => HashMap::new(),
                 };
-                let ranked = crate::counters::ranking(&counted, peer.venue.as_str());
-                let days_said = days.to_string();
-                let answer = if ranked.is_empty() {
-                    answers.say("no-activity", &[("days", &days_said)], false)
-                } else {
-                    let list: Vec<String> = ranked
-                        .iter()
-                        .take(limit)
-                        .enumerate()
-                        .map(|(place, (person, count))| {
-                            let number = person.rsplit(':').next().unwrap_or(person);
-                            let name = Id::new(number).and_then(|user| names.get(&user).cloned());
-                            match name {
-                                Some(name) => format!("{}. {name} ({number}): {count}", place + 1),
-                                None => format!("{}. {number}: {count}", place + 1),
-                            }
+                let venue = peer.venue.as_str();
+                let ranked: Vec<(String, Option<String>, u64)> =
+                    crate::counters::ranking(&counted, venue)
+                        .into_iter()
+                        .map(|(person, count)| {
+                            let number = person.rsplit(':').next().unwrap_or(&person).to_string();
+                            let name = Id::new(&number).and_then(|user| names.get(&user).cloned());
+                            (number, name, count)
                         })
                         .collect();
-                    let shown = list.len().to_string();
-                    answers.say(
-                        "activity",
-                        &[
-                            ("count", &shown),
-                            ("days", &days_said),
-                            ("list", &list.join("; ")),
-                        ],
-                        false,
-                    )
+                let daily = crate::counters::daily(&counted, venue);
+                let counted = ranking::Counted {
+                    daily: &daily,
+                    ranked: &ranked,
                 };
+                let answer = ranking::answered(&answers, days, &counted, limit);
                 answerer.answer(&id, labelled(answer, owner.as_deref()));
             }
             // 定下一次看一眼（施工 I-89 下）：删掉等着的定时、照它建新的。

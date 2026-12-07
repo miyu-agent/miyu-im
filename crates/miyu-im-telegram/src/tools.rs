@@ -123,7 +123,10 @@ const TOOLS: [Decl; 11] = [
 const ANSWERS: [(&str, &[&str]); 43] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
-    ("activity", &["count", "days", "list"]),
+    (
+        "activity",
+        &["from", "to", "total", "people", "daily", "count", "list"],
+    ),
     ("no-activity", &["days"]),
     ("usage", &["hours", "tokens", "requests", "cost", "list"]),
     ("usage-user", &["hours", "who", "tokens", "cost"]),

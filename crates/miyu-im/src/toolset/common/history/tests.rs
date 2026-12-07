@@ -157,12 +157,12 @@ fn a_line_has_time_speaker_id_text_media_quote_and_recall() {
     let mine = json!({"venue": "qq:30003:private:7", "msg": "5", "sender": "qq:10001", "name": null, "at": at, "text": "好", "media": [], "mine": true});
     assert_eq!(
         line(&mine, Some("qq:10001"), true),
-        format!("{time} private 7, you msg=5: 好")
+        format!("{time} qq private 7, you msg=5: 好")
     );
     let nameless = json!({"venue": "qq:30003:group:31", "msg": "6", "sender": "qq:40002", "name": "  ", "at": at, "text": "", "media": [{"kind": "sticker"}], "mine": false});
     assert_eq!(
         line(&nameless, None, true),
-        format!("{time} group 31, 40002 msg=6: [sticker]")
+        format!("{time} qq group 31, 40002 msg=6: [sticker]")
     );
 }
 

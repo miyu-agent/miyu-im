@@ -156,6 +156,16 @@ fn the_ranking_adds_up_days_for_one_group() {
         ]
     );
     assert!(super::ranking(&days, "none").is_empty());
+    // 施工 I-301：每天的照日期早的在前，别的群的不算，没人说的那天是 0。
+    let backwards = [days[1].clone(), days[0].clone()];
+    assert_eq!(
+        super::daily(&backwards, "g"),
+        [("2026-10-20".to_string(), 8), ("2026-10-21".to_string(), 7)]
+    );
+    assert_eq!(
+        super::daily(&days, "none"),
+        [("2026-10-20".to_string(), 0), ("2026-10-21".to_string(), 0)]
+    );
 }
 
 #[test]
