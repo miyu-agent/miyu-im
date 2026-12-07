@@ -139,3 +139,19 @@ fn servers_and_their_venue_channels_are_listed_the_way_discord_shows_them() {
         ]
     );
 }
+
+#[test]
+fn a_channel_shows_the_icon_of_its_server() {
+    let known = Known::default();
+    known.guild(
+        &json!({"id": "1", "name": "服", "icon": "abc123", "channels": [{"id": "10", "type": 0, "name": "闲聊"}]}),
+        "900",
+    );
+    let found = Some(("1".to_string(), "abc123".to_string()));
+    assert_eq!(known.icon("1"), found);
+    assert_eq!(known.icon("10"), found, "频道照它在的服务器的");
+    assert_eq!(known.icon("99"), None);
+    // 图标去掉了的没有。
+    known.guild(&json!({"id": "1", "name": "服", "icon": null}), "900");
+    assert_eq!(known.icon("10"), None);
+}

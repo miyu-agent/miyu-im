@@ -9,6 +9,7 @@
 mod acts;
 mod backfill;
 mod bot;
+mod commands;
 mod content;
 mod gateway;
 mod known;
@@ -48,7 +49,7 @@ impl Driver for Discord {
     }
 
     fn caps(&self) -> &'static [Cap] {
-        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；撤回、贴表情（I-312）；正在输入（I-313）；别的随后面几步加（设计 14 第五节）。
+        // Markdown 原样发、长文不画图（I-307）；取带的图、传图和文件（I-311）；撤回、贴表情（I-312）；正在输入（I-313）；斜杠命令的菜单（I-324）；别的随后面几步加（设计 14 第五节）。
         &[
             Cap::Markdown,
             Cap::Media,
@@ -56,6 +57,7 @@ impl Driver for Discord {
             Cap::Recall,
             Cap::React,
             Cap::Typing,
+            Cap::Menu,
         ]
     }
 
