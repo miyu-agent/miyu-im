@@ -48,3 +48,21 @@ fn at_most_a_hundred_and_long_summaries_are_cut() {
         Some(256)
     );
 }
+
+#[test]
+fn terminal_only_and_other_platform_commands_are_left_out() {
+    // 施工 I-330：`todo` 是给终端看的，`qq-…` 开的是 QQ 的页面，在 Telegram 的菜单里不登记。
+    let (commands, names) = build(&[
+        item("stop", "停下"),
+        item("todo", "待办"),
+        item("qq-friends", "QQ 私聊"),
+        item("qq-groups", "QQ 群"),
+        item("clear-memory", "清记忆"),
+    ]);
+    let listed: Vec<&str> = commands
+        .iter()
+        .filter_map(|one| one["command"].as_str())
+        .collect();
+    assert_eq!(listed, ["stop", "clear_memory"]);
+    assert_eq!(names.len(), 2);
+}
