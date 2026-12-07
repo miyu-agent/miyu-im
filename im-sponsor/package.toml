@@ -3,11 +3,11 @@
 [package]
 # 版本、能装的系统（施工 I-126，进官方软件源要的）：版本两个包一样，打标签 `v<版本>` 发版；系统是三台 CI 测过的那三种，
 # 一种打一个 `.miyu`（`.github/workflows/release.yml`）。
-version = "0.3.15"
+version = "0.3.16"
 targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
 protocol = [1, 1]
-# 最低要的核心（施工 I-267）：正式版 2026.12.0（施工 I-304，11-30 主人定所有官方包都补，12-06 定正式版按时间叫 2026.12.0）；更旧的核心装的时候就说要更新。
-miyu = "2026.12.0"
+# 最低要的核心（施工 I-267）：钉的核心是 rc.11 那一版（I-302 起：起停只调 extension.start、stop，不再照更旧的核心改调开关；I-298 跟着去掉长期目标），更旧的核心装的时候就说要更新。
+miyu = "2026.11.0-rc.11"
 name = { en = "Sponsorships", zh = "赞助记录", ja = "スポンサー記録" }
 summary = { en = "The AI records sponsorships when an admin asks, and anyone can look them up", zh = "管理员可以让 AI 记录赞助，所有人都能查询", ja = "管理者に頼まれてスポンサーを記録し、誰でも確認できる" }
 icon = "hand-coins"
