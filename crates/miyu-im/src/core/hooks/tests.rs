@@ -277,7 +277,16 @@ async fn a_carried_plugin_follows_its_own_driver() {
         hooks.plugins_on(tg, None, to.clone()),
         ["tg-carried", "tg-only"]
     );
-    assert_eq!(hooks.plugins_on(qq, None, to), ["needs-mute"]);
+    assert_eq!(hooks.plugins_on(qq, None, to.clone()), ["needs-mute"]);
+    // 告诉核心的那一份（施工 I-322）：别的平台的驱动带的、总开关开着的也算（Telegram 的开着，QQ 的关着）。
+    assert_eq!(
+        hooks.plugins_offered(qq, None, to.clone()),
+        ["needs-mute", "tg-carried"]
+    );
+    assert_eq!(
+        hooks.plugins_offered(tg, None, to),
+        ["tg-carried", "tg-only"]
+    );
     assert_eq!(hooks.driver_config(tg)["k"], 1);
     assert!(hooks.driver_config(Platform::new("wx")).is_empty());
     // 没写平台的照第一个驱动（QQ）算能不能用，设置项的键照带它的驱动的平台拼。
