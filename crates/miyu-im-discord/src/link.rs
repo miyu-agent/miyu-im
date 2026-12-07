@@ -219,6 +219,37 @@ impl Link for Bot {
         Box::pin(async move { crate::media::avatar(&self.rest, &self.known, face).await })
     }
 
+    fn menu<'a>(
+        &'a self,
+        _owners: &'a [Id],
+        items: &'a [miyu_im::chat::MenuItem],
+    ) -> Reply<'a, ()> {
+        // 斜杠命令的菜单（施工 I-324）：登记成这个应用的全局命令，整份换掉。Discord 的命令不能只给几个人看，`owners` 用不上。
+        Box::pin(async move {
+            self.open()?;
+            let wait = Duration::from_secs(30);
+            let application = self
+                .rest
+                .get("/applications/@me", wait)
+                .await
+                .map_err(crate::media::failed)?;
+            let Some(id) = application["id"].as_str() else {
+                return Err(CallError::Closed);
+            };
+            let commands = serde_json::Value::Array(crate::commands::build(items));
+            self.rest
+                .call(
+                    "PUT",
+                    &format!("/applications/{id}/commands"),
+                    Some(&commands),
+                    wait,
+                )
+                .await
+                .map(|_| ())
+                .map_err(crate::media::failed)
+        })
+    }
+
     fn within(&self, group: &Id) -> Option<Id> {
         // 频道在哪个服务器（施工 I-309）：照频道表答。收消息时频道表里没有的频道不交给宿主（`receive`），所以交出去的消息
         // 宿主都问得到；重连不清表（`Known` 跟着连接的任务，不跟着一条 Gateway）。
