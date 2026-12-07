@@ -194,8 +194,14 @@ fn pieces(me: &Id, content: &str, known: &Known) -> Vec<Piece> {
                 say(&mut pieces, format!("@{name}"));
             }
             Mark::Channel(channel) => {
-                let name = known.channel_name(&channel).unwrap_or(channel);
-                say(&mut pieces, format!("#{name}"));
+                // 名字后面带上它算在哪个场所的号（施工 I-329：她照号去查那个频道的聊天记录，`dc_chat_history` 的 `group`；子区写所属
+                // 频道的）；不是场所的（语音频道这些）只写名字，不认得的只有号。
+                let shown = match (known.channel_name(&channel), known.venue(&channel)) {
+                    (Some(name), Some(venue)) => format!("#{name} ({venue})"),
+                    (Some(name), None) => format!("#{name}"),
+                    (None, _) => format!("#{channel}"),
+                };
+                say(&mut pieces, shown);
             }
             Mark::Emoji(name) => say(&mut pieces, format!(":{name}:")),
             Mark::Time(seconds) => say(&mut pieces, content::utc(seconds)),

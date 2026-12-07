@@ -1,4 +1,4 @@
 {
-  "description": "Who has talked most in this group lately.",
-  "parameters": {"type":"object","properties":{"days":{"type":"integer","description":"1, 7 or 30."},"limit":{"type":"integer"},"group":{"type":"string"}}}
+  "description": "Group message counts: total, per day, top talkers.",
+  "parameters": {"type":"object","properties":{"days":{"type":"integer","description":"1 to 30."},"limit":{"type":"integer"},"group":{"type":"string"}}}
 }

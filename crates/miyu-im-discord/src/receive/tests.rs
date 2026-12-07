@@ -99,12 +99,15 @@ fn marks_become_mentions_and_readable_names() {
         posted.segments.pieces,
         [
             at(ME),
-            text(" 看 #子区 @管理 :wave: "),
+            text(" 看 #子区 (10) @管理 :wave: "),
             at("301"),
             text(" 1970-01-01 00:00 UTC"),
         ]
     );
-    assert_eq!(posted.text, " 看 #子区 @管理 :wave:  1970-01-01 00:00 UTC");
+    assert_eq!(
+        posted.text,
+        " 看 #子区 (10) @管理 :wave:  1970-01-01 00:00 UTC"
+    );
 }
 
 #[test]
