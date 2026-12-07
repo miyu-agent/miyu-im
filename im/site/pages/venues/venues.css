@@ -212,10 +212,19 @@
 /* 服务器卡浮窗的「频道」页（施工 I-308，channels.js）：一行一个频道，行照新建里的 .pick；已另设的整行能点，没另设的行不响应悬停、
    右边一个「另设」。不画描边。 */
 .channel-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 8px; }
-.channel-list .pick.still { cursor: default; }
-.channel-list .pick.still:hover { background: transparent; }
 .channel-list .faint { flex-shrink: 0; font-size: 12px; }
 
-/* 有分类的列表（施工 I-321，Discord）：分类的名字一行淡色小字，写在它那几个频道上面；新建里服务器下面的频道缩进去。不画描边。 */
-.pick-section { padding: 10px 10px 2px; color: var(--text-faint); font-size: 12px; }
-.pick.sub { margin-left: 20px; }
+/* 频道树（施工 I-323，tree.js：照 Discord 左栏的样子）：分类的标题一行淡色小字、后面一个箭头，点了收起展开；频道一行是
+   「# 名字」，缩在里面。不能选的行（已经在名单里的服务器、已另设的频道、频道页里没另设的）不响应悬停。不画描边。 */
+.ch-section { display: flex; flex-direction: column; }
+.ch-body { display: flex; flex-direction: column; gap: 1px; }
+.ch-head { display: flex; align-items: center; gap: 4px; margin: 10px 0 2px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-faint); font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-align: left; cursor: pointer; transition: color 0.15s ease; }
+.ch-head:hover { color: var(--text); }
+.ch-head svg { width: 12px; height: 12px; flex-shrink: 0; }
+.ch-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ch-hash { flex-shrink: 0; width: 18px; color: var(--text-faint); font-size: 17px; line-height: 1; text-align: center; }
+.ch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-own { flex-shrink: 0; font-size: 12px; }
+.pick.sub { margin-left: 8px; padding: 6px 10px; }
+.pick.still { cursor: default; }
+.pick.still:hover { background: transparent; }

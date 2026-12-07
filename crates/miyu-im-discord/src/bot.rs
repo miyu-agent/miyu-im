@@ -209,6 +209,15 @@ pub async fn run(
                         {
                             backfill::note(&seen, channel, id);
                         }
+                        // 有人用了一条斜杠命令（施工 I-324）：先答掉这次互动（在旁边发，不挡着收），再照他说的一句交给宿主（`heard`）。
+                        if let Some((path, body)) = crate::commands::ack(&data) {
+                            let rest = rest.clone();
+                            chores.spawn(async move {
+                                if let Err(failure) = rest.call("POST", &path, Some(&body), CALL).await {
+                                    tracing::warn!(target: TARGET, failure = ?failure, "discord command not acknowledged");
+                                }
+                            });
+                        }
                         for event in heard(&bot, &kind, &data, &known) {
                             if !gate.inbound(event).await {
                                 return Ok(());
@@ -294,6 +303,14 @@ fn heard(bot: &Id, kind: &str, data: &Value, known: &Known) -> Vec<Event> {
     let id = || data["id"].as_str().unwrap_or_default();
     match kind {
         "GUILD_CREATE" | "GUILD_UPDATE" => known.guild(data, bot.as_str()),
+        // 用了一条斜杠命令（施工 I-324）：照那个人在那个频道说的一句认。
+        "INTERACTION_CREATE" => {
+            let said = crate::commands::said(data);
+            return said
+                .and_then(|message| receive::event(bot, &message, known))
+                .into_iter()
+                .collect();
+        }
         // 带 `unavailable` 的是平台那边一时出不来，不是被移出：频道表留着。
         "GUILD_DELETE" if data["unavailable"] != true => known.forget_guild(id()),
         "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {

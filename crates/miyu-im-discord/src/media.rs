@@ -16,8 +16,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
-use miyu_im::chat::{CallError, DETAIL, Located, Source};
+use miyu_im::chat::{CallError, DETAIL, Face, Located, Source};
 
+use crate::known::Known;
 use crate::rest::{Failure, Rest};
 
 /// 一个文件最大多少字节：发、取都照它。
@@ -181,6 +182,43 @@ pub async fn located(rest: &Rest, id: &str, wait: Duration) -> Result<Located, C
             .filter(|name| !name.is_empty())
             .map(str::to_string),
     })
+}
+
+/// Discord 的图床。
+const CDN: &str = "https://cdn.discordapp.com";
+
+/// 头像最大多少字节、最多等多久。
+const FACE: (usize, Duration) = (2 * 1024 * 1024, Duration::from_secs(20));
+
+/// `face` 的头像（施工 I-323，文档 Reference 的 Image Formats）：服务器是 `icons/<服务器>/<哈希>.png`，频道照它在的服务器的；人是
+/// `avatars/<号>/<哈希>.png`，哈希照 `GET /users/<号>` 问。没设的、不认得的是空的。
+///
+/// # Errors
+///
+/// Discord 回了失败、等不到、连不上。
+pub async fn avatar(rest: &Rest, known: &Known, face: &Face) -> Result<Option<Source>, CallError> {
+    let path = match face {
+        Face::Group(id) => known
+            .icon(id.as_str())
+            .map(|(guild, icon)| format!("icons/{guild}/{icon}.png")),
+        Face::User(id) => {
+            let user = rest
+                .get(&format!("/users/{id}"), FACE.1)
+                .await
+                .map_err(failed)?;
+            user["avatar"]
+                .as_str()
+                .map(|avatar| format!("avatars/{id}/{avatar}.png"))
+        }
+    };
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let bytes = rest
+        .download(&format!("{CDN}/{path}?size=128"), FACE.0, FACE.1)
+        .await
+        .map_err(failed)?;
+    Ok(Some(Source::Base64(STANDARD.encode(bytes))))
 }
 
 /// REST 没成说成宿主认的。

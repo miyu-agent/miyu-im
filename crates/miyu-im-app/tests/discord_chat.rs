@@ -165,3 +165,60 @@ async fn a_channel_outside_any_card_stays_quiet() {
     assert!(fake.messages().is_empty(), "{:?}", fake.messages());
     home.stop_extensions().await;
 }
+
+#[tokio::test]
+async fn a_slash_command_used_in_a_channel_is_acknowledged_and_run() {
+    // 施工 I-324：Miyu 的命令登记成 Discord 的斜杠命令；主人在频道里用 `/stop`，驱动先答掉这次互动，再照他说的一句 `/stop`
+    // 交给宿主，核心照命令办、回执发在频道里（同打字发的 `/stop`）。模型一次都不请求。
+    let fake = FakeDiscord::start(true).await;
+    let owner = format!("\"dc:{ALICE}\" = \"owner\"\n");
+    let script = Script::new([Play::Says("不该说话")]);
+    let (home, mut open) = started_chatting(&fake, script.clone(), Some(CARDS), &owner).await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    fake.dispatch("GUILD_CREATE", guild(BOT_ID));
+    // 号连上以后菜单登记过了：整份换掉这个应用的全局命令，里面有 stop、clear。
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let registered = loop {
+        let put = fake.calls().into_iter().find(|(method, path, _)| {
+            method == "PUT" && path.starts_with("/applications/") && path.ends_with("/commands")
+        });
+        if let Some((_, _, body)) = put {
+            break body;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "没登记命令：{:?}",
+            fake.calls()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    let names: Vec<&str> = registered
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|one| one["name"].as_str())
+        .collect();
+    assert!(
+        names.contains(&"stop") && names.contains(&"clear"),
+        "{names:?}"
+    );
+    fake.dispatch(
+        "INTERACTION_CREATE",
+        json!({
+            "id": "1300000000000000090", "token": "interaction-token", "type": 2,
+            "channel_id": CHANNEL, "guild_id": crate::support::discord::GUILD,
+            "member": {"nick": "小明", "user": {"id": ALICE, "username": "alice_x"}},
+            "data": {"name": "stop"},
+        }),
+    );
+    // 回执发在频道里。
+    let (channel, sent) = fake.until_message(1).await;
+    assert_eq!(channel, CHANNEL, "{sent}");
+    let acknowledged = fake.calls().into_iter().find(|(method, path, _)| {
+        method == "POST" && path == "/interactions/1300000000000000090/interaction-token/callback"
+    });
+    let (_, _, body) = acknowledged.expect("答掉了这次互动");
+    assert_eq!(body["data"]["content"], "/stop", "{body}");
+    assert!(script.requests().is_empty(), "命令不请求模型");
+    home.stop_extensions().await;
+}
