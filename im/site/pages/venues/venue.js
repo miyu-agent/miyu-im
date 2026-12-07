@@ -32,6 +32,10 @@ import { taskPage } from './tasks.js';
 import { viewSessionButton } from './view-session.js';
 import { drawChannels } from './channels.js';
 
+/** 这张卡管着下面几个会话（Discord 的服务器卡，施工 I-321）：它自己不是一个会话，给一个具体会话的几页（定时任务、实时日志、
+ *  查看会话）没有。 */
+const covers = (one) => one.channels?.length > 0;
+
 /** 照 `kinds` 列的几页：编号、做好了没有、只在哪几种卡上有、还要合什么条件（`when`，没写的不看）。 */
 const TABS = [
   { id: 'overview', kinds: ['group', 'other_groups', 'private', 'other_privates'], ready: true },
@@ -41,12 +45,12 @@ const TABS = [
   // 私聊卡也有「触发方式」（施工 I-111，项目主人 11-02：私聊白名单的卡上找不到「时不时看一眼」）：只有看一眼那一格。
   { id: 'trigger', kinds: ['group', 'other_groups', 'private', 'defaults', 'private_defaults'], ready: true },
   // 定时任务（设计 12，施工 I-198）：排在「触发方式」下一行；名单里一个群、一个私聊的卡上才有，任务是给一个具体的会话的。
-  { id: 'tasks', kinds: ['group', 'private'], ready: true },
+  { id: 'tasks', kinds: ['group', 'private'], when: (one) => !covers(one), ready: true },
   { id: 'pace', ready: true },
   { id: 'send', ready: true },
   { id: 'plugins', kinds: ['group', 'other_groups', 'private', 'other_privates'], ready: true },
   // 实时日志（设计 10，施工 I-161）：名单里一个群、一个私聊的卡上才有，看它里面 AI 在干嘛。
-  { id: 'watch', kinds: ['group', 'private'], ready: true },
+  { id: 'watch', kinds: ['group', 'private'], when: (one) => !covers(one), ready: true },
 ];
 
 /** 开 `one` 的浮窗；`context` 是 { request, platform, bots, personas, hasCard, openCard }（bots 是机器人的号到名字，连着不止一个时
@@ -161,7 +165,7 @@ export function openVenue(one, context, onClose) {
     const plugin = added.find((one) => `plugin:${one.package}` === tab);
     if (tab.startsWith('plugin:') && !plugin) tab = isDefaults(shown) ? 'persona' : 'overview';
     // 频道那一页没了（卡片变了、底下没有频道了）的回概况。
-    if (tab === 'channels' && !TABS.find((one) => one.id === 'channels').when(shown)) tab = 'overview';
+    if (TABS.some((one) => one.id === tab && one.when && !one.when(shown))) tab = 'overview';
     for (const one of TABS) {
       if (one.kinds && !one.kinds.includes(shown.kind)) continue;
       if (one.when && !one.when(shown)) continue;

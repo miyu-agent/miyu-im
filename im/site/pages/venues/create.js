@@ -6,6 +6,7 @@ import { element, icon, say, spaced } from '../../shell/i18n.js';
 import { openDialog, toast } from '../../shell/dialog.js';
 import { venueKinds } from '../home/platforms.js';
 import { face } from './face.js';
+import { channelName } from './names.js';
 import { searchBox } from '../../shell/search.js';
 
 /** 号码的样子。 */
@@ -64,15 +65,33 @@ export function openCreate(context, onAdded) {
         .filter((one) => !context.listed.has(`${type}:${one.id}`))
         .filter((one) => !typed || String(one.id).includes(typed) || String(one.name || '').toLowerCase().includes(lower))
         .slice(0, SHOWN);
-      const rows = hits.map((one) => row(String(one.id), one.name || String(one.id), line(one)));
+      // 有上一层的（Discord 的频道，施工 I-321）照平台上的样子画：上一层（服务器）那一行在上面的，频道缩进去、只写「#频道名」，
+      // 分类的名字写在它那几个频道上面。上一层那一行不在的（已经在名单里、没搜到）照整个名字画。
+      const rows = [];
+      const nodes = [];
+      const uppers = new Set();
+      let section = null;
+      for (const one of hits) {
+        const id = String(one.id);
+        const under = one.within != null && uppers.has(String(one.within));
+        if (one.within == null) uppers.add(id);
+        const here = under ? `${one.within}/${one.section || ''}` : null;
+        if (under && one.section && here !== section) nodes.push(element('div', 'pick-section', one.section));
+        section = here;
+        const name = one.name || id;
+        const made = row(id, under ? channelName(name) : name, line(one), false, under);
+        rows.push(made);
+        nodes.push(made);
+      }
       const exact = hits.some((one) => String(one.id) === typed);
       const listed = NUMBER.test(typed) && context.listed.has(`${type}:${typed}`);
       if (NUMBER.test(typed) && !exact && !listed) {
         rows.unshift(row(typed, say('create/new-row', { id: word, number: typed }), kinds[type].newHint(), true));
+        nodes.unshift(rows[0]);
       }
-      if (listed) list.replaceChildren(element('p', 'faint pick-none', say('create/listed')), ...rows);
+      if (listed) list.replaceChildren(element('p', 'faint pick-none', say('create/listed')), ...nodes);
       else if (typed && rows.length === 0) list.replaceChildren(element('p', 'faint pick-none', say('create/none')));
-      else list.replaceChildren(...rows);
+      else list.replaceChildren(...nodes);
       choose(rows[0] || null);
     };
     const choose = (chosen) => {
@@ -80,13 +99,15 @@ export function openCreate(context, onAdded) {
       for (const one of list.querySelectorAll('.pick')) one.classList.toggle('on', one === chosen);
       add.disabled = !chosen;
     };
-    const row = (id, name, text, fresh = false) => {
-      const one = element('div', 'pick');
+    const row = (id, name, text, fresh = false, sub = false) => {
+      const one = element('div', sub ? 'pick sub' : 'pick');
       one.dataset.id = id;
       let round;
       if (fresh) {
         round = element('span', `avatar hx${type === 'group' ? ' sq' : ''}`);
         round.append(icon('i-plus'));
+      } else if (sub) {
+        round = element('span', 'avatar hx sq', '#');
       } else {
         round = face(type, id, name, context.platform);
       }

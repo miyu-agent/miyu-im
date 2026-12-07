@@ -24,6 +24,12 @@ export function idLine(one, context) {
   return parts.join(' · ');
 }
 
+/** 频道的名字只写「#频道名」：宿主交的是「服务器名 #频道名」，取不到的照整段（施工 I-308、I-321）。 */
+export function channelName(name) {
+  const at = name.lastIndexOf(' #');
+  return at >= 0 ? `#${name.slice(at + 2)}` : name;
+}
+
 /** 平台 `id` 上群号、用户号的叫法；`one` 是那一张卡（Discord 照它分服务器、频道），没给的写通用的叫法。 */
 export function idWord(type, id, one) {
   const kind = venueKinds(id)[type];

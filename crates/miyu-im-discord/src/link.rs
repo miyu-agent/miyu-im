@@ -198,12 +198,13 @@ impl Link for Bot {
         Box::pin(async move {
             let listed = self.known.listed().into_iter();
             Ok(listed
-                .filter_map(|(id, name, within)| {
+                .filter_map(|one| {
                     Some(miyu_im::chat::Group {
-                        id: Id::new(&id)?,
-                        name: Some(name).filter(|name| !name.is_empty()),
+                        id: Id::new(&one.id)?,
+                        name: Some(one.name).filter(|name| !name.is_empty()),
                         members: None,
-                        within: within.as_deref().and_then(Id::new),
+                        within: one.within.as_deref().and_then(Id::new),
+                        section: one.section,
                     })
                 })
                 .collect())

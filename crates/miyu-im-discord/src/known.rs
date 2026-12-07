@@ -18,6 +18,9 @@ const PLACED: usize = 5000;
 /// 文字频道、公告频道：自己是场所。
 const VENUES: [u64; 2] = [0, 5];
 
+/// 分类（频道归在它下面）。
+const CATEGORY: u64 = 4;
+
 /// 子区：公告的、公开的、私密的。
 const THREADS: [u64; 3] = [10, 11, 12];
 
@@ -30,8 +33,23 @@ struct Channel {
     name: String,
     /// 种类（文档的 Channel Types）。
     kind: u64,
-    /// 子区所属的频道。
+    /// 子区所属的频道；频道所属的分类。
     parent: Option<String>,
+    /// 在服务器里排第几（`position`，分类和频道各排各的）。
+    position: i64,
+}
+
+/// 页面上列的一行（[`Known::listed`]）：一个服务器，或者它的一个场所频道。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// 号。
+    pub id: String,
+    /// 给人看的名字：服务器名，频道的同 [`Known::title`]。
+    pub name: String,
+    /// 频道在哪个服务器；服务器是空的。
+    pub within: Option<String>,
+    /// 频道在哪个分类下面；不在分类里的、服务器是空的。
+    pub section: Option<String>,
 }
 
 /// 一条消息在哪：实际的频道（子区）、谁发的。
@@ -106,6 +124,7 @@ impl Known {
             name: channel["name"].as_str().unwrap_or_default().to_string(),
             kind,
             parent: channel["parent_id"].as_str().map(str::to_string),
+            position: channel["position"].as_i64().unwrap_or(0),
         };
         self.lock().channels.insert(id.to_string(), known);
     }
@@ -181,25 +200,48 @@ impl Known {
         Some(format!("{guild} #{}", found.name).trim().to_string())
     }
 
-    /// 她在的服务器和它们的场所频道（施工 I-308，页面的新建会话、会话卡的名字照它）：（号、给人看的名字、上一层），服务器没有
-    /// 上一层、名字是服务器名，频道的上一层是服务器、名字同 [`Known::title`]。照号排。
-    pub fn listed(&self) -> Vec<(String, String, Option<String>)> {
+    /// 她在的服务器和它们的场所频道（施工 I-308，页面的新建会话、会话卡的名字照它），照 Discord 里看到的样子排（施工 I-321）：
+    /// 一个服务器一行，后面跟它的频道：先是不在分类里的，再一个分类一个分类来，分类之间、分类里面都照位置（`position`，一样的照号）。
+    /// 服务器照号排。语音频道、论坛、子区不是场所，不列；里面没有场所频道的分类不出现。
+    pub fn listed(&self) -> Vec<Listed> {
         let inner = self.lock();
-        let guilds = inner
-            .guilds
-            .iter()
-            .map(|(id, name)| (id.clone(), name.clone(), None));
-        let channels = inner
-            .channels
-            .iter()
-            .filter(|(_, channel)| VENUES.contains(&channel.kind))
-            .map(|(id, channel)| {
-                let guild = inner.guilds.get(&channel.guild).map_or("", String::as_str);
-                let title = format!("{guild} #{}", channel.name).trim().to_string();
-                (id.clone(), title, Some(channel.guild.clone()))
+        let mut guilds: Vec<(&String, &String)> = inner.guilds.iter().collect();
+        guilds.sort();
+        let mut all = Vec::new();
+        for (guild, guild_name) in guilds {
+            all.push(Listed {
+                id: guild.clone(),
+                name: guild_name.clone(),
+                within: None,
+                section: None,
             });
-        let mut all: Vec<_> = guilds.chain(channels).collect();
-        all.sort();
+            // 这个服务器的场所频道：（分类的位置和号，没有分类的排最前；自己的位置和号）。
+            let mut channels: Vec<_> = inner
+                .channels
+                .iter()
+                .filter(|(_, channel)| channel.guild == *guild && VENUES.contains(&channel.kind))
+                .map(|(id, channel)| {
+                    let category = channel.parent.as_ref().and_then(|parent| {
+                        let found = inner.channels.get(parent)?;
+                        (found.kind == CATEGORY).then_some((found.position, parent, &found.name))
+                    });
+                    (category, channel.position, id, channel)
+                })
+                .collect();
+            channels.sort_by(|a, b| {
+                (a.0.map(|c| (c.0, c.1)), a.1, a.2).cmp(&(b.0.map(|c| (c.0, c.1)), b.1, b.2))
+            });
+            for (category, _, id, channel) in channels {
+                all.push(Listed {
+                    id: id.clone(),
+                    name: format!("{guild_name} #{}", channel.name).trim().to_string(),
+                    within: Some(guild.clone()),
+                    section: category
+                        .map(|(_, _, name)| name.clone())
+                        .filter(|name| !name.is_empty()),
+                });
+            }
+        }
         all
     }
 

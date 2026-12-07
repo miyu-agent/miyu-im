@@ -73,6 +73,7 @@ pub fn groups(data: &Value) -> Vec<Group> {
                 name: row["group_name"].as_str().map(str::to_string),
                 members: row["member_count"].as_u64(),
                 within: None,
+                section: None,
             })
         })
         .collect()

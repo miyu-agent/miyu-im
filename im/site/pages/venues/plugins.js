@@ -13,7 +13,8 @@ import { backstages } from '../backstage/entries.js';
 /** 画 `one` 的这一页：`context` 是 { request, plugins（宿主认得的插件）, fallbacks（{group, private}：兜底卡上的开关） }。 */
 export function drawPlugins(one, context) {
   const parts = [element('p', 'faint pane-hint', say('plugins/hint'))];
-  const plugins = (context.plugins || []).filter((plugin) => fits(one, plugin));
+  // 只给别的平台的（宿主标 `other_platforms`）不列（施工 I-321，12-08 项目主人：不支持这个平台的应该隐藏）；缺能力的、坏了的照旧列着说为什么。
+  const plugins = (context.plugins || []).filter((plugin) => fits(one, plugin) && plugin.unusable !== 'other_platforms');
   if (plugins.length === 0) parts.push(element('p', 'faint', say('plugins/none')));
   const fallback = one.id ? context.fallbacks?.[one.type] || {} : {};
   for (const plugin of plugins) parts.push(row(one, plugin, fallback, context.request));
