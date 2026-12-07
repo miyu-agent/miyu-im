@@ -32,8 +32,9 @@ async fn a_bot_connects_identifies_and_keeps_its_heart_beating() {
         .into_iter()
         .map(|(method, path, _)| format!("{method} {path}"))
         .collect();
+    // 连上以前照先后问这三样；连上以后在旁边登记斜杠命令的菜单（施工 I-324），那两次不在这里数。
     assert_eq!(
-        asked,
+        asked.iter().take(3).collect::<Vec<_>>(),
         [
             "GET /users/@me",
             "GET /applications/@me",
