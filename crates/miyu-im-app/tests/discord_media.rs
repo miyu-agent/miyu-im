@@ -62,6 +62,53 @@ async fn the_picture_of_the_message_calling_her_reaches_her() {
     home.stop_extensions().await;
 }
 
+#[tokio::test]
+async fn the_picture_of_the_message_she_is_asked_about_reaches_her() {
+    // 施工 I-325（2026-12-08 项目主人真机报：引用别人带图的那一条问她，她说看不了图）：冲她来的那一条引用了别人的一条，
+    // 那一条带的图也取给她（驱动照编号取回被引用的那一条，`Link::message`）。
+    let fake = FakeDiscord::start(true).await;
+    let picture = png(5, 4);
+    let url = fake.file("table.png", picture.clone());
+    let script = Script::new([Play::Says("看到了")]);
+    let cards = r#"{"others": {"dc": {"groups": {"on": true, "final_only": false}}}}"#;
+    let (home, mut open) = started_ruled(&fake, script.clone(), Some(cards), WHEN_CALLED).await;
+    until_dc(&mut open, |one| one["connected"] == true).await;
+    fake.dispatch("GUILD_CREATE", guild(BOT_ID));
+    // 别人先发了一条带图的（没叫她）。
+    let mut quoted = said("1300000000000000071", CHANNEL, "看这张表");
+    quoted["attachments"] = json!([{
+        "id": "8800000000000000002", "filename": "table.png", "size": picture.len(),
+        "content_type": "image/png", "url": url,
+    }]);
+    fake.stock(CHANNEL, &quoted);
+    fake.dispatch("MESSAGE_CREATE", quoted.clone());
+    // 主人引用那一条叫她。
+    let mut asking = said(
+        "1300000000000000072",
+        CHANNEL,
+        &format!("<@{BOT_ID}> 你怎么看"),
+    );
+    asking["type"] = json!(19);
+    asking["message_reference"] =
+        json!({"message_id": "1300000000000000071", "channel_id": CHANNEL});
+    asking["referenced_message"] = quoted;
+    fake.stock(CHANNEL, &asking);
+    fake.dispatch("MESSAGE_CREATE", asking);
+    fake.until_message(1).await;
+    let (_, request) = script.requests().into_iter().last().expect("请求过模型");
+    let seen = pictures(&request);
+    let names: Vec<&str> = seen.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["msg-1300000000000000071-1"],
+        "引用的那一条的图：{request:?}"
+    );
+    assert!(has_blob(&home, &picture), "存成了 blob");
+    let log = run_log(&home.root);
+    assert!(!log.contains("picture not fetched"), "{log}");
+    home.stop_extensions().await;
+}
+
 /// 等到有了会话：交回它的工作目录（`session.created` 的 `cwd`）。
 async fn until_cwd(home: &Home) -> PathBuf {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
