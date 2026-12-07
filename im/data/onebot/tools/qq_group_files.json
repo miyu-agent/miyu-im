@@ -1,4 +1,4 @@
 {
-  "description": "List this group's shared files, save one, or delete one.",
+  "description": "List this group's shared files, save one, or delete some.",
   "parameters": {"type":"object","properties":{"folder":{"type":"string"},"file":{"type":"string"},"delete":{"type":"string"},"group":{"type":"integer"}}}
 }

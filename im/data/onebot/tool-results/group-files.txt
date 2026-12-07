@@ -1,1 +1,1 @@
-Showing {shown} of {total} (pass an id as folder to open it, as file to save it): {list}
+Showing {shown} of {total} (pass an id as folder to open it, as file to save it, up to 50 comma-separated ids as delete to remove them): {list}

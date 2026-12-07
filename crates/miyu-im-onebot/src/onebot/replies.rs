@@ -92,7 +92,7 @@ pub fn friends(data: &Value) -> Vec<Friend> {
 }
 
 /// `get_group_root_files`、`get_group_files_by_folder` 回应的 `data`（施工 I-12）：`folders` 里的 `folder_id`、`folder_name`、
-/// `total_file_count`，`files` 里的 `file_id`、`file_name`、`size`（或 `file_size`）、`uploader_name`；编号、名字读不出的不要。
+/// `total_file_count`，`files` 里的 `file_id`、`file_name`、`size`（或 `file_size`）、`uploader_name`、`upload_time`（没有的照 `modify_time`，Unix 秒）；编号、名字读不出的不要。
 pub fn group_files(data: &Value) -> GroupFiles {
     let text = |value: &Value| {
         value
@@ -120,6 +120,9 @@ pub fn group_files(data: &Value) -> GroupFiles {
                         .or_else(|| row["file_size"].as_u64())
                         .unwrap_or_default(),
                     uploader: text(&row["uploader_name"]),
+                    uploaded: ["upload_time", "modify_time"]
+                        .into_iter()
+                        .find_map(|key| row[key].as_u64().filter(|at| *at > 0)),
                 })
             })
             .collect(),
