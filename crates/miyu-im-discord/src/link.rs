@@ -19,8 +19,8 @@ use crate::send::{Job, Queue, Target, prepared};
 /// 一个机器人的连接。
 #[derive(Debug)]
 pub struct Bot {
-    /// 机器人的名字（全局显示名，没有的照用户名）。
-    name: String,
+    /// 机器人的号、名字（全局显示名，没有的照用户名）。
+    me: (Id, String),
     /// 调用口：取带的东西（施工 I-311）。
     rest: Rest,
     /// 驱动记着的（频道表、哪一条在哪）。
@@ -33,9 +33,9 @@ pub struct Bot {
 
 impl Bot {
     /// 照认出来的名字、记着的、发的那条队造一个。
-    pub(crate) fn new(name: String, rest: Rest, known: Arc<Known>, queue: Queue) -> Bot {
+    pub(crate) fn new(me: (Id, String), rest: Rest, known: Arc<Known>, queue: Queue) -> Bot {
         Bot {
-            name,
+            me,
             rest,
             known,
             queue,
@@ -122,6 +122,15 @@ impl Link for Bot {
             let pending: Pending =
                 Box::pin(async move { answered.await.unwrap_or(Err(CallError::Closed)) });
             Ok(pending)
+        })
+    }
+
+    fn message<'a>(&'a self, to: &'a To, id: &'a str) -> Reply<'a, miyu_im::chat::Fetched> {
+        // 引用的那一条（施工 I-325）：照编号向 Discord 取，它带的图宿主接着照编号取（`fetch`）。
+        Box::pin(async move {
+            self.open()?;
+            let found = crate::acts::fetched(&self.rest, &self.known, to, id).await?;
+            Ok(crate::receive::fetched(&self.me.0, &found, &self.known, to))
         })
     }
 
@@ -259,7 +268,7 @@ impl Link for Bot {
     }
 
     fn nickname(&self) -> Reply<'_, Option<String>> {
-        let name = (!self.name.is_empty()).then(|| self.name.clone());
+        let name = (!self.me.1.is_empty()).then(|| self.me.1.clone());
         Box::pin(async move { Ok(name) })
     }
 

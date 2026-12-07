@@ -415,7 +415,7 @@ async fn register(
     (rest, known, queue): (&Rest, &Arc<Known>, &Queue),
 ) -> Option<Registered> {
     let link: Arc<dyn Link> = Arc::new(Bot::new(
-        name.to_string(),
+        (bot.clone(), name.to_string()),
         rest.clone(),
         Arc::clone(known),
         queue.clone(),
