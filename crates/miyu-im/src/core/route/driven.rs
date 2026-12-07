@@ -2,8 +2,8 @@
 //! 号、谁叫的、工作区、那个机器人号的连接；施工 T-2 多叫她做的那一条、她自己、私聊的对方、这个群缓存着的名字）交给驱动：当场答的写回去；要去平台上办的另起一个任务（`chores`，同取图）等它办完再
 //! 答，跟核心的那一头不等。桥不认识这个会话的（本机的会话）照驱动的 `ToolSet::local` 办（施工 I-40：主动发消息），别的答 `unreachable`。
 //!
-//! 挂几个驱动的（施工 I-70 中上）：平台、配置、状态目录照这件工具是哪个驱动的那一套取；场所是别的平台的不调（答 `unreachable`，
-//! 运行日志记 `another_platform`），本机的会话照那一套的平台发。
+//! 挂几个驱动的（施工 I-70 中上）：平台、配置、状态目录照这件工具是哪个驱动的那一套取；场所是别的平台的照本机的会话调它办
+//! （施工 I-322，核心 IM-5：别的平台登记了 `local` 的工具在场所会话里也给），本机的会话照那一套的平台发。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -49,12 +49,11 @@ impl Route {
         };
         let (platform, set, answers) = &toolset;
         if peer.platform != *platform {
-            // 别的平台的工具（施工 I-70 中上）：核心照名字的前缀只给那个平台的场所（IM-3），到了这里是对不上的，不叫驱动做。
-            tracing::warn!(target: TARGET, session, tool = asked.tool, why = "another_platform", "platform tool failed");
-            asked
-                .answerer
-                .answer(&asked.id, answers.say("unreachable", &[], true));
-            return Ok(());
+            // 别的平台的工具（施工 I-322，核心 IM-5；2026-12-08 项目主人定：像终端里一样，别的平台登记了 `local` 的那几组在场所
+            // 会话里也给、照预设开关，谁叫的都能用）：这个场所不在那个平台上，照本机的会话调它办（`elsewhere.rs`：去哪个群、
+            // 哪个私聊只看参数，照终端管理员算）。没登记 `local` 的那边答 `unreachable`。
+            tracing::info!(target: TARGET, session, tool = asked.tool, from = peer.platform.name(), "platform tool called from another platform");
+            return self.local_called(params, asked, toolset).await;
         }
         // 写了别的场所的（设计 13）：只有终端管理员直接叫她的那一轮去那个场所办（同 I-204 的认法），别人叫的拒。
         match super::elsewhere::aimed(set.as_ref(), &asked.tool, &params["args"]) {

@@ -15,6 +15,9 @@ use serde_json::Value;
 /// 最多记多少条消息在哪。
 const PLACED: usize = 5000;
 
+/// 最多记多少个见过的人。
+const PEOPLE: usize = 2000;
+
 /// 文字频道、公告频道：自己是场所。
 const VENUES: [u64; 2] = [0, 5];
 
@@ -75,6 +78,10 @@ struct Inner {
     order: VecDeque<String>,
     /// 和谁的私聊在哪个频道。
     dms: HashMap<String, String>,
+    /// 见过的人（说过话的）：号 → 那时叫什么。最多记 [`PEOPLE`] 个，早的忘掉。
+    people: HashMap<String, String>,
+    /// [`Inner::people`] 照记的先后。
+    seen: VecDeque<String>,
 }
 
 /// 驱动记着的。
@@ -281,6 +288,35 @@ impl Known {
     /// 编号是 `message` 的那一条在哪；没记着的是空的。
     pub fn place(&self, message: &str) -> Option<Place> {
         self.lock().placed.get(message).cloned()
+    }
+
+    /// 号是 `user` 的人说话了，那时叫 `name`（施工 I-326：页面新建私聊时列见过的人、私聊卡上写名字）。
+    pub fn saw(&self, user: &str, name: &str) {
+        let mut inner = self.lock();
+        if inner
+            .people
+            .insert(user.to_string(), name.to_string())
+            .is_none()
+        {
+            inner.seen.push_back(user.to_string());
+        }
+        while inner.seen.len() > PEOPLE {
+            if let Some(old) = inner.seen.pop_front() {
+                inner.people.remove(&old);
+            }
+        }
+    }
+
+    /// 见过的人：（号，名字），照名字排。
+    pub fn people(&self) -> Vec<(String, String)> {
+        let inner = self.lock();
+        let mut all: Vec<(String, String)> = inner
+            .people
+            .iter()
+            .map(|(id, name)| (id.clone(), name.clone()))
+            .collect();
+        all.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        all
     }
 
     /// 和号是 `user` 的人的私聊在频道 `channel`。

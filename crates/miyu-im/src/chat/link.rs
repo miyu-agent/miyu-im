@@ -179,6 +179,8 @@ pub struct GroupFile {
     pub size: u64,
     /// 谁传的；没有的是空的。
     pub uploader: Option<String>,
+    /// 什么时候传的（Unix 秒，施工 I-328：她照它挑哪些该清）；平台没给的是空的。
+    pub uploaded: Option<u64>,
 }
 
 /// 斜杠命令菜单的一项（施工 I-183 下上，[`Link::menu`]）：核心的 `command.catalog` 交的名字（不带 `/`）、照连接的语言写的一句说明。

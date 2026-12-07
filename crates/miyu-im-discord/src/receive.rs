@@ -14,7 +14,9 @@
 
 use serde_json::Value;
 
-use miyu_im::chat::{Event, Fetch, Id, Media, MediaKind, Piece, Posted, Recall, Segments};
+use miyu_im::chat::{
+    Event, Fetch, Fetched, Id, Media, MediaKind, Piece, Posted, Recall, Segments, To,
+};
 
 use crate::bot::display_name;
 use crate::content::{self, Mark};
@@ -85,6 +87,10 @@ pub fn event(me: &Id, message: &Value, known: &Known) -> Option<Event> {
         poke: None,
     };
     let automated = author["bot"] == true || message["webhook_id"].is_string();
+    // 人说的话：记下见过他、那时叫什么（施工 I-326）。
+    if !automated && let Some(name) = &posted.name {
+        known.saw(user.as_str(), name);
+    }
     if message["guild_id"].is_string() {
         let group = Id::new(&known.venue(channel)?)?;
         return Some(match automated {
@@ -97,6 +103,30 @@ pub fn event(me: &Id, message: &Value, known: &Known) -> Option<Event> {
     }
     known.set_dm(user.as_str(), channel);
     Some(Event::Private(posted))
+}
+
+/// 照编号取回来的一条消息 `message`（`GET /channels/{频道}/messages/{编号}`，施工 I-325）写成宿主认的：她引用、别人引用的那一条
+/// 宿主照它写谁说的、说了什么，带的图照它取（编号同收到的：频道、消息、附件三个号）。`to` 是在哪问的：私聊的写私聊，频道的
+/// 写场所那个频道。取回来的不带成员，名字照全局的。
+pub fn fetched(me: &Id, message: &Value, known: &Known, to: &To) -> Fetched {
+    let channel = message["channel_id"].as_str().unwrap_or_default();
+    let id = message["id"].as_str().unwrap_or_default();
+    let author = &message["author"];
+    let name = name_of(author, &message["member"]);
+    Fetched {
+        private: matches!(to, To::Private(_)),
+        group: match to {
+            To::Group(group) => Some(group.clone()),
+            To::Private(_) => None,
+        },
+        user: author["id"].as_str().and_then(Id::new),
+        name: (!name.is_empty()).then_some(name),
+        segments: Segments {
+            pieces: pieces(me, message["content"].as_str().unwrap_or_default(), known),
+            media: media(message, (channel, id)),
+            ..Segments::default()
+        },
+    }
 }
 
 /// 删了的消息（`MESSAGE_DELETE` 的 `id`、`MESSAGE_DELETE_BULK` 的 `ids`）交给宿主的撤回（施工 I-312，设计 14 第 3.3 节）：平台不说

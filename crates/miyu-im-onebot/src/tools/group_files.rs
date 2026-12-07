@@ -1,9 +1,10 @@
 //! 群文件（施工 I-12，设计 18 第十一节「群文件」「下载文件」）：`qq_group_files {folder?, file?}`，只给群。不写 `file` 的列一层：
 //! 最外一层，或者 `folder` 那个文件夹（编号照列出来的）；文件夹写 `[folder] <名字> (id=<编号>, <几个> files)`，文件写
-//! `<名字> (id=<编号>, <多大>, by <谁传的>)`，`; ` 隔开，最多列 `members_shown` 样。写了 `file` 的（编号照列出来的）问 QQ 要下载地址、
+//! `<名字> (id=<编号>, <多大>, <哪天传的>, by <谁传的>)`，`; ` 隔开，最多列 200 样（施工 I-328）。写了 `file` 的（编号照列出来的）问 QQ 要下载地址、
 //! 下下来存进这个会话工作区的 `qq-files/`，回路径（同头像、取文件）。
 //!
-//! 施工 I-204（项目主人 11-10：群文件永久空间满了传不上去，要能让她清）：`delete` 写一个文件编号的删掉那个文件。只听管理的人：
+//! 施工 I-204（项目主人 11-10：群文件永久空间满了传不上去，要能让她清）：`delete` 写文件编号的删掉（I-328 起能写几个，逗号隔开，
+//! 一次最多 50 个）。只听管理的人：
 //! 这一轮是终端管理员、卡片上「允许使用管理员命令的用户」直接叫她开的才删（`Call::commanded`：@、引用她、触发词叫起来的，这一轮
 //! 在回的每一条都是管理的人发的；看一眼、概率抽中、定时任务开的，普通群友的话并进来的都不算），别的答 `managers-only`、不动
 //! （程序拦，不靠她自觉）。QQ
@@ -21,6 +22,12 @@ use super::lookup::{Undone, fetched, said, undone};
 /// 一个大小，照人的单位（施工 I-185 下下挪进宿主，传文件同用）。
 pub(crate) use miyu_im::toolset::common::send_file::size;
 
+/// 一层最多列几样（施工 I-328，2026-12-08 项目主人：让她清群文件，189 个只列得出 30 个）：原来照 `members_shown`（30）。
+const SHOWN: usize = 200;
+
+/// 一次最多删几个。
+const DELETED: usize = 50;
+
 /// 一层群文件列成一段（纯逻辑）：交回（列的几样、一共几样、那一段）。名字洗过，最多 `shown` 样，文件夹在前。
 pub(crate) fn listed(files: &GroupFiles, shown: usize) -> (usize, usize, String) {
     let text = |name: &str| clean(name, NAME).unwrap_or_default();
@@ -30,6 +37,12 @@ pub(crate) fn listed(files: &GroupFiles, shown: usize) -> (usize, usize, String)
         .map(|(id, name, count)| format!("[folder] {} (id={id}, {count} files)", text(name)))
         .collect();
     all.extend(files.files.iter().map(|file| {
+        // 什么时候传的（施工 I-328）：照本机的时区写到那一天。
+        let at = file
+            .uploaded
+            .map(miyu_im::toolset::clock)
+            .and_then(|at| at.get(..10).map(|day| format!(", {day}")))
+            .unwrap_or_default();
         let by = file
             .uploader
             .as_deref()
@@ -38,7 +51,7 @@ pub(crate) fn listed(files: &GroupFiles, shown: usize) -> (usize, usize, String)
             .map(|by| format!(", by {by}"))
             .unwrap_or_default();
         format!(
-            "{} (id={}, {}{by})",
+            "{} (id={}, {}{at}{by})",
             text(&file.name),
             file.id,
             size(file.size)
@@ -119,7 +132,7 @@ pub(super) fn group_files(tools: &QqTools, call: Call) -> Planned {
             return bad_args(&call, bad);
         }
     }
-    let (shown, wait) = (tools.members, tools.wait);
+    let wait = tools.wait;
     let text = |key: &str| {
         let written = call.args[key].as_str().filter(|text| !text.is_empty());
         written.map(str::to_string)
@@ -131,9 +144,9 @@ pub(super) fn group_files(tools: &QqTools, call: Call) -> Planned {
     }
     Planned::later(async move {
         let done = match (delete, file) {
-            (Some(file), _) => deleting(&call, group, &file).await,
+            (Some(files), _) => deleting(&call, group, &files).await,
             (None, Some(file)) => download(&call, group, &file, wait).await,
-            (None, None) => listing(&call, group, shown).await,
+            (None, None) => listing(&call, group, SHOWN).await,
         };
         done.unwrap_or_else(|undone| said(&call, undone))
     })
@@ -160,14 +173,60 @@ async fn listing(call: &Call, group: Id, shown: usize) -> Result<Value, Undone> 
     ))
 }
 
-/// 删一个文件（施工 I-204）：QQ 说不行的照它说的答。
-async fn deleting(call: &Call, group: Id, file: &str) -> Result<Value, Undone> {
+/// `delete` 写的几个文件编号（纯逻辑，施工 I-328）：逗号、空白隔开，重了的只算一次，照写的先后。
+pub(crate) fn asked(written: &str) -> Vec<&str> {
+    let mut ids: Vec<&str> = Vec::new();
+    for id in written
+        .split(|c: char| c == ',' || c == '，' || c.is_whitespace())
+        .filter(|id| !id.is_empty())
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// 删文件（施工 I-204；I-328 起一次能删几个，2026-12-08 项目主人：让她清群文件，一次一个要调一百多次）：`written` 里写的几个编号
+/// 一个一个删，最多 [`DELETED`] 个。只写了一个的照旧：QQ 说不行的照它说的答。几个的答删成了几个，没删成的列出编号和 QQ 说的。
+async fn deleting(call: &Call, group: Id, written: &str) -> Result<Value, Undone> {
     let Some(link) = &call.link else {
         return Err(("unreachable", None));
     };
-    link.delete_group_file(&group, file).await.map_err(undone)?;
-    tracing::info!(target: miyu_im::TARGET, venue = %call.venue, file, "group file deleted");
-    Ok(call.answers.say("group-file-deleted", &[], false))
+    let ids = asked(written);
+    if let [file] = ids.as_slice() {
+        link.delete_group_file(&group, file).await.map_err(undone)?;
+        tracing::info!(target: miyu_im::TARGET, venue = %call.venue, file, "group file deleted");
+        return Ok(call.answers.say("group-file-deleted", &[], false));
+    }
+    if ids.len() > DELETED {
+        let most = DELETED.to_string();
+        return Ok(call.answers.say("too-many-files", &[("most", &most)], true));
+    }
+    let (mut done, mut failed) = (0usize, Vec::new());
+    for file in &ids {
+        match link.delete_group_file(&group, file).await {
+            Ok(()) => done += 1,
+            Err(error) => {
+                let why = match undone(error) {
+                    (_, Some(detail)) => detail,
+                    (code, None) => code.to_string(),
+                };
+                failed.push(format!("{file} ({why})"));
+            }
+        }
+    }
+    tracing::info!(target: miyu_im::TARGET, venue = %call.venue, done, failed = failed.len(), "group files deleted");
+    let failed = match failed.is_empty() {
+        true => String::new(),
+        false => format!(" Not deleted: {}", failed.join("; ")),
+    };
+    let (done, asked) = (done.to_string(), ids.len().to_string());
+    Ok(call.answers.say(
+        "group-files-deleted",
+        &[("done", &done), ("asked", &asked), ("failed", &failed)],
+        false,
+    ))
 }
 
 /// 下一个文件存进工作区。

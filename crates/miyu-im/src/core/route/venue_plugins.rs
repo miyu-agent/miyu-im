@@ -4,7 +4,7 @@
 //! - 起来订阅完、每办完一件事（卡片、插件、驱动的配置变了都在里面），对一遍认得的每个场所（[`Route::sync_plugins`]）；
 //! - 头一次找到一个场所的会话、第一轮以前，先说这一个（[`Route::tell_plugins`]，`session.rs`）。
 //!
-//! 开着哪些照 `Hooks::plugins_on`（场所卡片、插件声明的默认、驱动带的另看总开关）。和上一次说的一样的不再说；核心拒了的记一行、
+//! 开着哪些照 `Hooks::plugins_offered`（场所卡片、插件声明的默认、驱动带的另看总开关；别的平台的驱动带的照它的总开关，施工 I-322）。和上一次说的一样的不再说；核心拒了的记一行、
 //! 也记下（不然每办一件事都再发一次）。
 
 use std::collections::BTreeMap;
@@ -27,7 +27,7 @@ impl Route {
         venue: &str,
         (platform, bot, to): (Platform, Id, To),
     ) -> Result<(), Gone> {
-        let mut on = self.hooks.plugins_on(platform, Some(&bot), to);
+        let mut on = self.hooks.plugins_offered(platform, Some(&bot), to);
         // 时不时看一眼开着的场所才有定下一次的工具（施工 I-89 下）。
         if self.glance_on(venue) {
             on.push(crate::toolset::GLANCE_PLUGIN.to_string());

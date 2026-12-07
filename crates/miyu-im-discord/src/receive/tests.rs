@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use miyu_im::chat::{Event, Id, MediaKind, Piece, Posted};
 
-use super::{deleted, event};
+use super::{deleted, event, fetched};
 use crate::known::{Known, Place};
 
 const ME: &str = "900";
@@ -281,4 +281,28 @@ fn deleted_messages_are_recalls_by_their_authors() {
         },
     );
     assert!(deleted(&me(), &json!({"id": "51", "channel_id": "70"}), &known).is_empty());
+}
+
+#[test]
+fn a_fetched_message_says_who_said_it_and_carries_its_pictures() {
+    // 施工 I-325：引用的那一条照编号取回来，宿主照它写谁说的、取它带的图（编号同收到的：频道、消息、附件三个号）。
+    let known = Known::default();
+    let me = Id::new("900").expect("是号");
+    let message = json!({
+        "id": "70", "type": 0, "channel_id": "10", "content": "看这张图",
+        "author": {"id": "300", "username": "ice", "global_name": "ice_sheep"},
+        "attachments": [{"id": "5", "filename": "a.png", "content_type": "image/png", "size": 9}],
+    });
+    let group = miyu_im::chat::To::Group(Id::new("10").expect("是号"));
+    let found = fetched(&me, &message, &known, &group);
+    assert!(!found.private);
+    assert_eq!(found.group.as_ref().map(Id::as_str), Some("10"));
+    assert_eq!(found.user.as_ref().map(Id::as_str), Some("300"));
+    assert_eq!(found.name.as_deref(), Some("ice_sheep"));
+    assert_eq!(found.segments.media.len(), 1);
+    assert_eq!(found.segments.media[0].id, "10/70/5");
+    // 私聊里问的写私聊。
+    let private = miyu_im::chat::To::Private(Id::new("300").expect("是号"));
+    let found = fetched(&me, &message, &known, &private);
+    assert!(found.private && found.group.is_none());
 }

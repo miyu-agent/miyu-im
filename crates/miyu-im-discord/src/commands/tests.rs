@@ -18,6 +18,10 @@ fn commands_are_registered_the_way_discord_wants_them() {
         item("clear-memory", ""),
         item("Bad Name", "名字不合规矩的不登记"),
         item("stop", "重了的只登记一次"),
+        // 给终端看的、别的平台的不登记。
+        item("todo", "待办"),
+        item("qq-friends", "QQ 私聊"),
+        item("qq-groups", "QQ 群"),
     ]);
     let names: Vec<&str> = built
         .iter()
@@ -31,7 +35,7 @@ fn commands_are_registered_the_way_discord_wants_them() {
     assert_eq!(built[0]["options"][0]["name"], "args");
     assert_eq!(built[0]["options"][0]["required"], false);
     // 说明太长的截到 100 个字。
-    let long = build(&[item("todo", &"字".repeat(150))]);
+    let long = build(&[item("context", &"字".repeat(150))]);
     assert_eq!(
         long[0]["description"]
             .as_str()

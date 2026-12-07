@@ -4,7 +4,7 @@
 //! 照普通消息交给宿主：认命令、判谁能用、回执都是宿主和核心原有的那一套（同 QQ、Telegram 里打字发的 `/stop`）。
 //!
 //! - 登记（[`build`]）：名字照 Discord 的规矩，1 到 32 个字，只留小写字母、数字、`-`、`_` 的；说明 1 到 100 个字（没有的照名字）；
-//!   每条带一个可以不填的文字参数 `args`；最多 100 条。默认只给服务器的管理员看（`default_member_permissions` 是 `0`，服务器的
+//!   每条带一个可以不填的文字参数 `args`；最多 100 条。`todo` 和别的平台的命令（`qq-…`）不登记。默认只给服务器的管理员看（`default_member_permissions` 是 `0`，服务器的
 //!   管理员能在「整合」里放开）；私聊里照平台的规矩都看得到。能不能用还是核心判。
 //! - 答（[`ack`]）：只有用的人看得见的一句，写他用的那条命令。回执照宿主的发在频道里。
 
@@ -17,6 +17,13 @@ const MOST: usize = 100;
 
 /// 说明最多几个字。
 const SUMMARY: usize = 100;
+
+/// 不登记的（2026-12-08 项目主人定）：`todo` 是给终端看的；名字是别的平台开头的（`qq-friends`、`qq-groups` 这些）开的是那个
+/// 平台的页面，在 Discord 里用不上。
+const SKIPPED: [&str; 1] = ["todo"];
+
+/// 别的平台的命令的名字开头。
+const ELSEWHERE: [&str; 2] = ["qq-", "tg-"];
 
 /// 互动的种类：用了一条命令。
 const APPLICATION_COMMAND: u64 = 2;
@@ -34,7 +41,9 @@ pub fn build(items: &[MenuItem]) -> Vec<Value> {
             && name.bytes().all(|byte| {
                 byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
             });
-        if !fits || names.contains(&name) || commands.len() >= MOST {
+        let skipped =
+            SKIPPED.contains(&name) || ELSEWHERE.iter().any(|other| name.starts_with(other));
+        if !fits || skipped || names.contains(&name) || commands.len() >= MOST {
             continue;
         }
         names.push(name);
