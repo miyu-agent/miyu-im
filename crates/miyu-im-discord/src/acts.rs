@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use miyu_im::chat::{CallError, To};
 
@@ -133,6 +133,26 @@ pub async fn react(
     rest.call(if on { "PUT" } else { "DELETE" }, &path, None, CALL)
         .await
         .map(|_| ())
+        .map_err(failed)
+}
+
+/// 取 `to` 那里编号是 `message` 的那一条（施工 I-325：引用的那一条，宿主照它写谁说的、取它带的图）。
+///
+/// # Errors
+///
+/// 同 [`recall`]。
+pub async fn fetched(
+    rest: &Rest,
+    known: &Known,
+    to: &To,
+    message: &str,
+) -> Result<Value, CallError> {
+    let numeric = !message.is_empty() && message.bytes().all(|byte| byte.is_ascii_digit());
+    let channel = channel(known, to, message)
+        .filter(|_| numeric)
+        .ok_or_else(no_channel)?;
+    rest.get(&format!("/channels/{channel}/messages/{message}"), CALL)
+        .await
         .map_err(failed)
 }
 
