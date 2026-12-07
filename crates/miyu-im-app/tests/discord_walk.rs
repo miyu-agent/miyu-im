@@ -37,7 +37,13 @@ async fn discord_walk() {
         extra.push_str("\ndc.tokens = [{ secret = \"dc\" }]");
     }
     let script = Script::new([Play::Says("在")]);
-    let (home, _open) = started_configured(&extra, script, (None, ""), ("", None)).await;
+    // 起来就连着的那一种，服务器的卡也先写好（最常见的样子：服务器在名单里，再给频道另设）。
+    let cards = format!(
+        r#"{{"groups": [{{"platform": "dc", "id": "{}", "set": {{"on": true}}}}]}}"#,
+        crate::support::discord::GUILD
+    );
+    let cards = connected.then_some(cards.as_str());
+    let (home, _open) = started_configured(&extra, script, (cards, ""), ("", None)).await;
     let mut head = Head::connect(&home.root).await;
     let status = head.until("status", |result| result["web"].is_u64()).await;
     eprintln!(
