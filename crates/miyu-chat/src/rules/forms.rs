@@ -51,7 +51,10 @@ fn read_rate(text: &str) -> Result<Option<Rate>, Code> {
         return Ok(None);
     }
     let (turns, span) = text.split_once('/').ok_or(Code::BadFormat)?;
-    let span = duration(span).ok_or(Code::BadFormat)?;
+    // 零时长不是限流的窗口（核心 TO-1 起 `0s` 读成零，原来读不成）：照旧算写法不对。
+    let span = duration(span)
+        .filter(|span| !span.is_zero())
+        .ok_or(Code::BadFormat)?;
     if turns.is_empty() || !turns.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(Code::BadFormat);
     }

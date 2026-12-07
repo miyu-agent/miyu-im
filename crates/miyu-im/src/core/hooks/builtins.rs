@@ -79,6 +79,30 @@ impl Hooks {
             .collect()
     }
 
+    /// 告诉核心平台 `platform` 上场所 `to` 给哪些插件的工具（`venue.plugins`）：[`Hooks::plugins_on`] 那几个，加上别的平台的驱动带的、
+    /// 总开关开着的（施工 I-322，核心 IM-7：别的平台登记了 `local` 的工具在场所会话里也给。它们的插件在这个场所的卡上没有开关，
+    /// 照带它的驱动的总开关；只在那个平台的群、私聊里用的工具核心照平台筛掉）。照编号排。
+    pub(crate) fn plugins_offered(
+        &self,
+        platform: Platform,
+        bot: Option<&Id>,
+        to: To,
+    ) -> Vec<String> {
+        let mut on = self.plugins_on(platform, bot, to);
+        for mounted in self.drivers.iter().filter(|one| one.platform != platform) {
+            let config = mounted.config.borrow();
+            for builtin in &mounted.builtins {
+                let switch = format!("{}on", builtin.settings());
+                if config.get(&switch).and_then(Value::as_bool).unwrap_or(true) {
+                    on.push(builtin.id().to_string());
+                }
+            }
+        }
+        on.sort();
+        on.dedup();
+        on
+    }
+
     /// 平台 `platform` 的驱动这一刻的配置（没写的照清单的默认补上了）；没挂的平台是空的。
     pub(crate) fn driver_config(&self, platform: Platform) -> Map<String, Value> {
         self.mounted(platform)

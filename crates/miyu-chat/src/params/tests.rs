@@ -379,7 +379,7 @@ fn the_ends_of_the_ranges_are_accepted() {
 }
 
 #[test]
-fn a_zero_duration_is_not_a_duration() {
+fn a_zero_duration_is_out_of_range() {
     for (from, to, key) in [
         (
             "continuation_window = \"30s\"",
@@ -396,9 +396,9 @@ fn a_zero_duration_is_not_a_duration() {
             "supersede_window = \"0\"",
             "dispatch.supersede_window",
         ),
-        ("timeout = \"60s\"", "timeout = \"1.5s\"", "judge.timeout"),
+        ("timeout = \"60s\"", "timeout = \"0s\"", "judge.timeout"),
     ] {
-        assert_eq!(code_of(&edited(from, to), key), Code::BadFormat, "{to}");
+        assert_eq!(code_of(&edited(from, to), key), Code::OutOfRange);
     }
 }
 
