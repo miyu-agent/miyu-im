@@ -429,7 +429,7 @@ impl ToolSet for QqTools {
     fn local(&self, tool: &str, args: &Value, answers: &Answers) -> Option<Planned> {
         // 本机的会话只有主动发消息（施工 I-40）：同场所会话里那一条路，交给 im 发。
         (tool == CHAT_SEND).then(|| match send_request(args) {
-            Some((to, text)) => Planned::Host(Effect::Send { to, text }),
+            Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
             None => Planned::Now(answers.say("no-recipient", &[], true)),
         })
     }
@@ -452,7 +452,7 @@ impl ToolSet for QqTools {
             CHAT_HISTORY => history::history(call, "user must be a QQ number or a name"),
             SEND_FILE => send_file::send_file(&call, self.upload),
             CHAT_SEND => match send_request(&call.args) {
-                Some((to, text)) => Planned::Host(Effect::Send { to, text }),
+                Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
                 // 没写发给谁（施工 I-16：以前借禁言那句「要对方引用或 @」，把她带偏去反复试）：回这个会话直接写字。
                 None => Planned::Now(call.answers.say("no-recipient", &[], true)),
             },

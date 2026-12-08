@@ -41,8 +41,9 @@
 
 use std::path::Path;
 
+/// 给 `qq_send` / `tg_send` / `dc_send` 加可选参数 `quote`、`mentions`（跨场所发消息支持引用和 @）：说明合计 5007 字节，预算从 4930 加到 5010。
 /// 预算：字节，照模型收到的紧凑 JSON 数（施工 I-130 起；原来数文件，回车不算）。
-const BUDGET: usize = 4930;
+const BUDGET: usize = 5010;
 
 /// Telegram 的工具的预算：字节，同 [`BUDGET`] 的数法，数也一样（施工 I-185 下上，项目主人 11-10 定）。
 const TG_BUDGET: usize = BUDGET;

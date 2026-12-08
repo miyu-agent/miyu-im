@@ -88,7 +88,7 @@ impl Route {
         let (platform, set, answers) = &toolset;
         // 主动发消息（施工 I-40）：经参数 `bot` 写的号，没写的这个平台只连着一个号时经它（施工 I-81 下下）。
         match set.local(&asked.tool, &params["args"], answers) {
-            Some(Planned::Host(Effect::Send { to, text })) => {
+            Some(Planned::Host(Effect::Send { to, text, lead })) => {
                 let bot = match self.local_sender(*platform, &params["args"]["bot"]) {
                     Ok(bot) => bot,
                     Err(bots) => {
@@ -99,7 +99,7 @@ impl Route {
                     }
                 };
                 let answer = Answer::Tool(asked.id, Arc::clone(answers), asked.answerer);
-                return self.reach((*platform, bot), (to, text), answer).await;
+                return self.reach((*platform, bot), (to, text, lead), answer).await;
             }
             Some(Planned::Now(answer)) => {
                 asked.answerer.answer(&asked.id, answer);

@@ -220,7 +220,7 @@ export function mountVenues(view, { request, path }) {
     const named = element('div', 'grow');
     named.append(element('div', 'name', titleOf(one)), element('div', 'id', idLine(one, context)));
     top.append(faceOf(one, context.platform), named);
-    if (one.on !== null) top.append(toggle(one, request));
+    if (one.on !== null) top.append(toggle(one, scoped));
     const tags = element('div', 'chips');
     for (const chip of labels) tags.append(element('span', chip.inherited ? 'chip inherited' : 'chip', chip.text));
     shown.append(top, tags);

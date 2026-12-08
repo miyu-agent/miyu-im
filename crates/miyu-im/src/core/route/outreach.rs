@@ -43,6 +43,8 @@ struct Job {
     to: To,
     /// 拆好的几段：拆成几条的照它发；转成图画不成的也照它（施工 O-59 下）。
     pieces: Vec<String>,
+    /// 首条带上的引用和 @。
+    lead: Lead,
     /// 长文怎么发（施工 O-59 下，`long`）。
     long: Long,
     /// 对方的场所会话：发成了记 `reached`；没有的不记。
@@ -142,7 +144,7 @@ impl Route {
     pub(super) async fn reach(
         &mut self,
         (platform, bot): (Platform, Option<Id>),
-        (to, text): (To, String),
+        (to, text, lead): (To, String, Lead),
         answer: Answer,
     ) -> Result<(), Gone> {
         let bot = self.platforms.sender(platform, bot);
@@ -186,6 +188,7 @@ impl Route {
             bot,
             to,
             pieces,
+            lead,
             long,
             session,
             bots: self.platforms.bots(platform),
@@ -242,7 +245,7 @@ async fn send(job: &Job) -> Result<usize, Undone> {
     let Some(link) = job.bots.get(&job.bot) else {
         return Err(("unreachable", None));
     };
-    let lead = Lead::default();
+    let empty = Lead::default();
     let drawn = match &job.long {
         Long::Image(venue, text) => draw(&job.caller, venue, text, WAIT).await,
         Long::Split | Long::Forward(..) => None,
@@ -255,17 +258,19 @@ async fn send(job: &Job) -> Result<usize, Undone> {
         }],
         (Long::Image(..), Some(drawn)) => drawn
             .iter()
-            .map(|page| Outgoing::Picture {
+            .enumerate()
+            .map(|(index, page)| Outgoing::Picture {
                 file: &page.file,
-                lead: &lead,
+                lead: if index == 0 { &job.lead } else { &empty },
             })
             .collect(),
         (Long::Split | Long::Image(..), _) => job
             .pieces
             .iter()
-            .map(|piece| Outgoing::Text {
+            .enumerate()
+            .map(|(index, piece)| Outgoing::Text {
                 text: piece,
-                lead: &lead,
+                lead: if index == 0 { &job.lead } else { &empty },
             })
             .collect(),
     };

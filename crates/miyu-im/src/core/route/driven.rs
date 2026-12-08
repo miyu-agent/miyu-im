@@ -255,10 +255,10 @@ impl Route {
                 tracing::info!(target: TARGET, tool = "chat_send", "send here refused");
                 answerer.answer(&id, answers.say("send-here", &[], true));
             }
-            Planned::Host(Effect::Send { to, text }) => {
+            Planned::Host(Effect::Send { to, text, lead }) => {
                 let answer = Answer::Tool(id, answers, answerer);
                 return self
-                    .reach((peer.platform, Some(peer.bot)), (to, text), answer)
+                    .reach((peer.platform, Some(peer.bot)), (to, text, lead), answer)
                     .await;
             }
             // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号；施工 I-301 起还答哪几天（有记录

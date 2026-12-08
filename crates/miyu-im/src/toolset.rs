@@ -19,7 +19,7 @@ use miyu_client::time::{Timestamp, UtcOffset};
 use miyu_client::tooltext::{Access, load};
 use serde_json::{Map, Value, json};
 
-use crate::chat::{Id, Link, Media, Platform, To};
+use crate::chat::{Id, Lead, Link, Media, Platform, To};
 use crate::core::Caller;
 use crate::core::blobs::{Unstored, put};
 
@@ -78,8 +78,8 @@ fn integer(text: &str) -> bool {
 const SEND_MOST: usize = 4000;
 
 /// 读 `chat_send`、`chat.send` 的参数（纯逻辑）：发到哪（`user`、`group` 写正好一个，号：不是 0 的整数，或者写成字的号，施工 I-79），
-/// 发什么（去掉首尾空白不空、不超过 4000 个字符）。写错的是空的。
-pub fn send_request(args: &Value) -> Option<(To, String)> {
+/// 发什么（去掉首尾空白不空、不超过 4000 个字符），可选引用（`quote`）和 @ 的人（`mentions`）。写错的是空的。
+pub fn send_request(args: &Value) -> Option<(To, String, Lead)> {
     let number = |value: &Value| match value {
         Value::Null => Some(None),
         Value::Number(number) => number
@@ -98,7 +98,34 @@ pub fn send_request(args: &Value) -> Option<(To, String)> {
     };
     let text = args["text"].as_str()?.trim();
     let fits = !text.is_empty() && text.chars().count() <= SEND_MOST;
-    fits.then(|| (to, text.to_string()))
+    if !fits {
+        return None;
+    }
+    let reply = match &args["quote"] {
+        Value::Null => None,
+        Value::String(text) if text.trim().is_empty() => None,
+        Value::String(text) => Some(msg_id(&Value::String(text.trim().to_string()))?),
+        other => Some(msg_id(other)?),
+    };
+    let mut more = Vec::new();
+    match &args["mentions"] {
+        Value::Null => {}
+        Value::Array(items) => {
+            for item in items {
+                let id = number(item)??.to_string();
+                if !more.contains(&id) {
+                    more.push(id);
+                }
+            }
+        }
+        _ => return None,
+    }
+    let lead = Lead {
+        reply,
+        more,
+        ..Lead::default()
+    };
+    Some((to, text.to_string(), lead))
 }
 
 /// Unix 秒 `at` 照本机此刻的时区写到分钟：`2026-10-20 14:03`（施工 Q-4：管理记录的时刻；时区照核心给会话钉时区的算法）。读不成的
@@ -245,6 +272,8 @@ pub enum Effect {
         to: To,
         /// 发什么（去掉首尾空白、不空）。
         text: String,
+        /// 可选的引用和 @。
+        lead: Lead,
     },
     /// 这个群最近 `days` 天谁说得最多，列前 `limit` 个（`qq_activity_ranking`，施工 I-20）：im 照自己按人数的条数排，答 `activity`
     /// （哪几天、合计、每天的、前几名，施工 I-301 `common::ranking::answered`），一个都没有的答 `no-activity`（`days`）。

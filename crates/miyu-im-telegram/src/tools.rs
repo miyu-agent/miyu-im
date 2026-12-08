@@ -259,7 +259,7 @@ fn connected(config: &Map<String, Value>) -> bool {
 /// 主动发消息：写对了交 im 发，没写发给谁的叫她在这个会话里直接写。
 fn sending(args: &Value, answers: &Answers) -> Planned {
     match send_request(args) {
-        Some((to, text)) => Planned::Host(Effect::Send { to, text }),
+        Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
         None => Planned::Now(answers.say("no-recipient", &[], true)),
     }
 }
