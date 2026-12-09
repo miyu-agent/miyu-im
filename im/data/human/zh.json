@@ -32,7 +32,17 @@
     "tg_glance": { "name": "定下次看一眼", "subject": "minutes" },
     "tg_recall": { "name": "撤回" },
     "tg_react": { "name": "贴表情", "subject": "emoji" },
-    "tg_send_file": { "name": "发送文件", "subject": "path" }
+    "tg_send_file": { "name": "发送文件", "subject": "path" },
+    "dc_skip_reply": { "name": "不回复", "subject": "reason" },
+    "dc_send": { "name": "主动发消息", "subject": "text" },
+    "dc_quote": { "name": "引用" },
+    "dc_mention": { "name": "艾特" },
+    "dc_chat_history": { "name": "查询聊天记录", "subject": "query" },
+    "dc_activity_ranking": { "name": "查看发言排行", "subject": "days" },
+    "dc_token_usage": { "name": "查看 token 用量", "subject": "user" },
+    "dc_glance": { "name": "定下次看一眼", "subject": "minutes" },
+    "dc_recall": { "name": "撤回" },
+    "dc_react": { "name": "贴表情", "subject": "emoji" }
   },
   "said": {
     "prefix": "miyu im",

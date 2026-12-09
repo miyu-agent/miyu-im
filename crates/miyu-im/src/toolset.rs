@@ -358,9 +358,14 @@ pub trait ToolSet: Send + Sync {
         None
     }
 
-    /// 本机的会话里这件工具要经哪个机器人号办由参数 `bot` 说（施工 I-334：`qq_send` 改走场所那一条路以后照旧，施工 I-81 下下）：
-    /// 这个平台连着几个号、没写 `bot` 的不猜，答有哪几个号。别的工具照连着的头一个号。
+    /// 本机的会话里由参数 `bot` 说经哪个号办（施工 I-81 下下、I-334）：连着几个号、没写的不猜，答有哪几个号。
     fn picks_bot(&self, tool: &str) -> bool {
+        let _ = tool;
+        false
+    }
+
+    /// 参数 `user` 是发给谁（施工 I-339，写名字的照好友找号）；别的工具的 `user` 是群里的人，工具自己认。
+    fn addresses(&self, tool: &str) -> bool {
         let _ = tool;
         false
     }

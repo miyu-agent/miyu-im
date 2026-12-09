@@ -35,7 +35,7 @@ impl Route {
         pushed: &Value,
         toolset: Toolset,
     ) -> Result<(), Gone> {
-        let params = &pushed["params"];
+        let mut params = pushed["params"].clone();
         let asked = Asked {
             id: pushed["id"].clone(),
             tool: params["tool"].as_str().unwrap_or_default().to_string(),
@@ -44,6 +44,36 @@ impl Route {
         };
         let session = self.main_of(&asked.line);
         self.gather(&session).await?;
+        // 群、人写成名字的照名字找号（施工 I-339）：认不出的当场答。
+        let bot = self
+            .peers
+            .get(&session)
+            .filter(|peer| peer.platform == toolset.0)
+            .map(|peer| peer.bot.clone());
+        if let Some((_, name, found)) = self
+            .by_name(
+                &mut params["args"],
+                (toolset.0, toolset.1.addresses(&asked.tool)),
+                bot.as_ref(),
+            )
+            .await
+        {
+            let (key, list) = match found {
+                super::named::Found::Several(list) => ("name-several", list),
+                super::named::Found::None(list) if list.is_empty() => {
+                    ("name-unknown", "none".to_string())
+                }
+                super::named::Found::None(list) => ("name-unknown", list),
+                super::named::Found::One(_) => unreachable!("认出来的不交回"),
+            };
+            let said = toolset
+                .2
+                .say(key, &[("name", &name), ("list", &list)], true);
+            tracing::info!(target: TARGET, tool = asked.tool, why = key, "platform tool failed");
+            asked.answerer.answer(&asked.id, said);
+            return Ok(());
+        }
+        let params = &params;
         let Some(peer) = self.peers.get(&session).cloned() else {
             // 不是场所会话（施工 I-40）：本机的会话（`elsewhere.rs`）。
             return self.local_called(params, asked, toolset).await;

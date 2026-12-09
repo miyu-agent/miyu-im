@@ -74,6 +74,7 @@ mod message;
 mod migrate;
 mod muted;
 mod my_name;
+mod named;
 mod names;
 mod noted;
 mod notes;

@@ -225,7 +225,7 @@ const TOOLS: [Decl; 21] = [
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 80] = [
+const ANSWERS: [(&str, &[&str]); 82] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -290,6 +290,10 @@ const ANSWERS: [(&str, &[&str]); 80] = [
     ("no-target", &[]),
     // 施工 I-334（设计 15）：`qq_send` 的委托、当前会话、次数，`qq_quote` 找不到时指向 `request`。
     ("request-group-only", &[]),
+    // 群、人写成名字的照名字找号（施工 I-339）：几个都像、一个都不像。
+    ("name-several", &["name", "list"]),
+    ("name-unknown", &["name", "list"]),
+    ("chat-which", &["list"]),
     ("files-here", &[]),
     ("handed-over", &[]),
     ("too-often", &[]),
@@ -302,7 +306,6 @@ const ANSWERS: [(&str, &[&str]); 80] = [
     // 终端里用场所工具（设计 13）：结果前头写是哪个场所；没说、说错、那个场所关着、别人叫的想去别的场所。
     ("chat-in-group", &["group"]),
     ("chat-in-private", &["user"]),
-    ("chat-needed", &[]),
     ("chat-bad", &[]),
     ("chat-off", &[]),
     ("only-here", &[]),
@@ -395,6 +398,10 @@ impl ToolSet for QqTools {
             CHAT_HISTORY => Reach::Either,
             _ => Reach::Chat,
         }
+    }
+
+    fn addresses(&self, tool: &str) -> bool {
+        tool == CHAT_SEND
     }
 
     fn picks_bot(&self, tool: &str) -> bool {

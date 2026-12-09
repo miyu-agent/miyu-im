@@ -170,6 +170,28 @@ impl Known {
             .copied()
     }
 
+    /// 见过的群：（号，群名），照号排（施工 I-339：终端里照名字找群）。
+    pub fn titles(&self) -> Vec<(String, String)> {
+        let held = self.titles.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut titles: Vec<(String, String)> = held
+            .iter()
+            .map(|(chat, title)| (chat.clone(), title.clone()))
+            .collect();
+        titles.sort();
+        titles
+    }
+
+    /// 见过的人：（号，名加姓），照号排（施工 I-339：终端里照名字找人）。
+    pub fn people(&self) -> Vec<(String, String)> {
+        let held = self.people.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut people: Vec<(String, String)> = held
+            .iter()
+            .map(|(user, person)| (user.clone(), person.name.clone()))
+            .collect();
+        people.sort();
+        people
+    }
+
     /// 群 `chat` 叫什么；没见过的是空的。
     pub fn title(&self, chat: &str) -> Option<String> {
         self.titles

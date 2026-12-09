@@ -1,5 +1,5 @@
 //! 终端、网页里用 im 的场所工具（设计 13，施工 I-218）：真核心拉起真桥、假 NapCat。本机的会话里查看的几件在工具面上，照参数
-//! `group`、`private` 去那个场所办，结果前头写是哪个群；没说场所的答 `chat-needed`；那个场所关着这件的答 `chat-off`（照场所，预设
+//! `group`、`private` 去那个场所办，结果前头写是哪个群；没说场所的答 `chat-which`（施工 I-339 起带认得的群）；那个场所关着这件的答 `chat-off`（照场所，预设
 //! 开着不算数）。群里写了别的群的：普通成员叫的答 `only-here`，终端管理员直接叫的照办。
 
 use serde_json::json;
@@ -104,7 +104,11 @@ async fn from_the_terminal_without_a_chat_she_is_asked_which() {
     let (home, _napcat) = up(&lines).await;
     local_session(&home, "看看群里有谁").await;
     let (_, result) = answered(&lines).await;
-    assert!(result.contains(&sentence("chat-needed", &[])), "{result}");
+    // 施工 I-339：答的时候带上认得的群（`chat-which`），她照号再调。
+    assert!(
+        result.contains("Not done: say which chat, with group or private. Known groups:"),
+        "{result}"
+    );
     stopped(home).await;
 }
 

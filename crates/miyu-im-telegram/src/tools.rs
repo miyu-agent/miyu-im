@@ -112,7 +112,7 @@ const TOOLS: [Decl; 10] = [
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 47] = [
+const ANSWERS: [(&str, &[&str]); 49] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     (
@@ -136,6 +136,10 @@ const ANSWERS: [(&str, &[&str]); 47] = [
     ("no-target", &[]),
     // 跨会话发消息（施工 I-335、I-336，同 QQ 的 I-334）：委托、当前会话、次数，引用找不到时指向 `request`。
     ("request-group-only", &[]),
+    // 群、人写成名字的照名字找号（施工 I-339）：几个都像、一个都不像。
+    ("name-several", &["name", "list"]),
+    ("name-unknown", &["name", "list"]),
+    ("chat-which", &["list"]),
     ("files-here", &[]),
     ("handed-over", &[]),
     ("too-often", &[]),
@@ -144,7 +148,6 @@ const ANSWERS: [(&str, &[&str]); 47] = [
     // 终端里用场所工具（设计 13，施工 I-220）：同 OneBot 那六句。
     ("chat-in-group", &["group"]),
     ("chat-in-private", &["user"]),
-    ("chat-needed", &[]),
     ("chat-bad", &[]),
     ("chat-off", &[]),
     ("only-here", &[]),
@@ -218,6 +221,10 @@ impl ToolSet for TgTools {
 
     fn plugin(&self, tool: &str) -> Option<&'static str> {
         (tool == GLANCE).then_some(miyu_im::toolset::GLANCE_PLUGIN)
+    }
+
+    fn addresses(&self, tool: &str) -> bool {
+        tool == CHAT_SEND
     }
 
     fn picks_bot(&self, tool: &str) -> bool {

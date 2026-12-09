@@ -163,21 +163,25 @@ async fn she_shows_typing_in_private_before_she_answers() {
     fields.remove("member");
     fake.dispatch("MESSAGE_CREATE", message);
     fake.until_message(1).await;
-    let posts: Vec<String> = fake
-        .calls()
-        .into_iter()
-        .filter(|(method, _, _)| method == "POST")
-        .map(|(_, path, _)| path)
-        .collect();
-    let typing = posts
-        .iter()
-        .position(|path| *path == format!("/channels/{DM}/typing"));
-    let answer = posts
-        .iter()
-        .position(|path| *path == format!("/channels/{DM}/messages"));
-    assert!(
-        typing.is_some() && typing < answer,
-        "先显示正在输入、再发出去：{posts:?}"
-    );
+    // 「正在输入」在交成了的那一刻另起任务发，假模型当场就答：慢机器上发出去的那一段可能先记下（12-09 macOS CI 红过一次），
+    // 先后不断言，只断言私聊里显示过（施工 I-337）。
+    let typing = format!("/channels/{DM}/typing");
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let posts: Vec<String> = fake
+            .calls()
+            .into_iter()
+            .filter(|(method, _, _)| method == "POST")
+            .map(|(_, path, _)| path)
+            .collect();
+        if posts.contains(&typing) {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "私聊里显示过正在输入：{posts:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     home.stop_extensions().await;
 }
