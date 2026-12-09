@@ -3,13 +3,13 @@
 //!
 //! 七件：不回复、主动发消息、引用、@ 人、查聊天记录、发言排行、定下次看一眼；I-185 下上多撤回、贴表情（`acts`）。参数的读法、查记录、排行、看一眼和 OneBot 同用宿主的
 //! `miyu_im::toolset::common`；引用、@ 人认人在这里（Telegram 没有「取一条消息」「列群成员」，照 im 自己的聊天记录认）。贴表情、撤回、
-//! I-185 下下多传文件（`tg_send_file`，宿主的 `common::send_file`，同 QQ）；群管理、群资料、戳一戳、群名片 Telegram 第一版不做（设计 07 第 3.5 节）。
+//! I-185 下下多传文件（施工 I-335 起并进 `tg_send` 的 `files`，宿主的 `common::delivery`，同 QQ）；群管理、群资料、戳一戳、群名片 Telegram 第一版不做（设计 07 第 3.5 节）。
 
 use miyu_client::tooltext::Access;
 use std::time::Duration;
 
-use miyu_im::toolset::common::{glance, history, ranking, send_file, usage};
-use miyu_im::toolset::{Answers, Call, Decl, Effect, Planned, Reach, ToolSet, send_request};
+use miyu_im::toolset::common::{delivery, glance, history, ranking, usage};
+use miyu_im::toolset::{Call, Decl, Planned, Reach, ToolSet};
 use serde_json::{Map, Value};
 
 mod acts;
@@ -48,9 +48,6 @@ pub const RECALL: &str = "tg_recall";
 /// 贴表情（施工 I-185 下上）。
 pub const REACT: &str = "tg_react";
 
-/// 往这个场所传她工作区里的一份文件（施工 I-185 下下）：放开的会话不限工作区（LV-4）。
-pub const SEND_FILE: &str = "tg_send_file";
-
 /// `user` 写错时答的。
 const BAD_USER: &str = "user must be a Telegram user id or a name";
 
@@ -61,7 +58,7 @@ const VENUES: &[&str] = &["private", "group"];
 const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。
-const TOOLS: [Decl; 11] = [
+const TOOLS: [Decl; 10] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -112,15 +109,10 @@ const TOOLS: [Decl; 11] = [
         access: Access::Venue,
         venues: VENUES,
     },
-    Decl {
-        name: SEND_FILE,
-        access: Access::Venue,
-        venues: EVERYWHERE,
-    },
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 43] = [
+const ANSWERS: [(&str, &[&str]); 47] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     (
@@ -142,7 +134,12 @@ const ANSWERS: [(&str, &[&str]); 43] = [
     ("history-admin-only", &[]),
     ("sent", &[]),
     ("no-target", &[]),
-    ("no-recipient", &[]),
+    // 跨会话发消息（施工 I-335、I-336，同 QQ 的 I-334）：委托、当前会话、次数，引用找不到时指向 `request`。
+    ("request-group-only", &[]),
+    ("files-here", &[]),
+    ("handed-over", &[]),
+    ("too-often", &[]),
+    ("not-quoted", &[]),
     ("which-bot", &["bots"]),
     // 终端里用场所工具（设计 13，施工 I-220）：同 OneBot 那六句。
     ("chat-in-group", &["group"]),
@@ -223,14 +220,14 @@ impl ToolSet for TgTools {
         (tool == GLANCE).then_some(miyu_im::toolset::GLANCE_PLUGIN)
     }
 
-    fn local(&self, tool: &str, args: &Value, answers: &Answers) -> Option<Planned> {
-        // 本机的会话只有主动发消息：交给 im 照这个平台连着的号发（同 QQ，施工 I-40、I-81 下下）。
-        (tool == CHAT_SEND).then(|| sending(args, answers))
+    fn picks_bot(&self, tool: &str) -> bool {
+        // 本机的会话里连着几个号时要写 `bot`（同 QQ，施工 I-81 下下、I-334）。
+        tool == CHAT_SEND
     }
 
     fn plan(&self, call: Call) -> Planned {
         match call.tool.as_str() {
-            CHAT_SEND => sending(&call.args, &call.answers),
+            CHAT_SEND => delivery::deliver(&call, self.upload),
             QUOTE => quote::quote(call),
             MENTION => mention::mention(call),
             CHAT_HISTORY => history::history(call, BAD_USER),
@@ -239,7 +236,6 @@ impl ToolSet for TgTools {
             GLANCE => glance::glance(&call),
             RECALL => acts::recall(call),
             REACT => acts::react(call),
-            SEND_FILE => send_file::send_file(&call, self.upload),
             // 「这一轮不说话」im 的读的一头当场答，到不了这里；照说不会。
             SKIP_REPLY => Planned::Now(call.answers.say("skipped", &[], false)),
             // im 只交这一套里有的：照说不会。
@@ -254,12 +250,4 @@ fn connected(config: &Map<String, Value>) -> bool {
         .get("tokens")
         .and_then(Value::as_array)
         .is_some_and(|tokens| tokens.iter().any(|token| !token.is_null() && token != ""))
-}
-
-/// 主动发消息：写对了交 im 发，没写发给谁的叫她在这个会话里直接写。
-fn sending(args: &Value, answers: &Answers) -> Planned {
-    match send_request(args) {
-        Some((to, text)) => Planned::Host(Effect::Send { to, text }),
-        None => Planned::Now(answers.say("no-recipient", &[], true)),
-    }
 }

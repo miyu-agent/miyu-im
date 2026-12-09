@@ -50,7 +50,7 @@ const BUDGET: usize = 5010;
 const TG_BUDGET: usize = BUDGET;
 
 /// Telegram 的工具：一件一份说明。
-const TG_TOOLS: [&str; 11] = [
+const TG_TOOLS: [&str; 10] = [
     "tg_activity_ranking",
     "tg_chat_history",
     "tg_glance",
@@ -59,7 +59,6 @@ const TG_TOOLS: [&str; 11] = [
     "tg_react",
     "tg_recall",
     "tg_send",
-    "tg_send_file",
     "tg_skip_reply",
     "tg_token_usage",
 ];
@@ -68,7 +67,7 @@ const TG_TOOLS: [&str; 11] = [
 const DC_BUDGET: usize = BUDGET;
 
 /// Discord 的工具：一件一份说明（说话、记录八件；撤回、贴表情、传文件随后面的步子加）。
-const DC_TOOLS: [&str; 11] = [
+const DC_TOOLS: [&str; 10] = [
     "dc_activity_ranking",
     "dc_chat_history",
     "dc_glance",
@@ -77,7 +76,6 @@ const DC_TOOLS: [&str; 11] = [
     "dc_react",
     "dc_recall",
     "dc_send",
-    "dc_send_file",
     "dc_skip_reply",
     "dc_token_usage",
 ];

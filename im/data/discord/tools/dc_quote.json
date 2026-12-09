@@ -1,4 +1,4 @@
 {
-  "description": "Quote this message in your next message.",
+  "description": "Quote a message from this chat in your next message.",
   "parameters": {"type":"object","properties":{"msg":{"type":"string"}},"required":["msg"]}
 }

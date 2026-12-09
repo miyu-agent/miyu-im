@@ -1,4 +1,4 @@
 {
-  "description": "Message a person (user) or a group you are in. For this chat, just reply.",
-  "parameters": {"type":"object","properties":{"user":{"type":"string"},"group":{"type":"string"},"text":{"type":"string"},"bot":{"type":"string"}},"required":["text"]}
+  "description": "Send to a person (user) or a group. Group: put in `request` what you there should post or do, like quote or @ someone. `text` is sent word for word. `files` uploads files, to this chat if no user or group. In this chat, just reply with words.",
+  "parameters": {"type":"object","properties":{"user":{"type":"string"},"group":{"type":"string"},"text":{"type":"string"},"request":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"bot":{"type":"string"}}}
 }

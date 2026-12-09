@@ -1,5 +1,5 @@
 //! Telegram 传文件（施工 I-185 下下，宿主的 `common::send_file`，同 QQ 的 `qq_send_file`）：真核心拉起真程序，Bot API 指本机的假
-//! 服务器。私聊里她调 `tg_send_file`：工作区里的文件钉进 `outbox/`，驱动读了照 `sendDocument` 传、带文件名，传完删掉钉的那一份；
+//! 服务器。私聊里她调 `tg_send` 的 `files`（施工 I-335 起，原来是 `tg_send_file`）：工作区里的文件钉进 `outbox/`，驱动读了照 `sendDocument` 传、带文件名，传完删掉钉的那一份；
 //! 工作区外面的（这个私聊不是主人本人的，没放开）不传，答不是工作区里的文件。
 
 use std::path::PathBuf;
@@ -41,8 +41,8 @@ async fn a_file_in_her_workspace_goes_to_telegram_as_a_document() {
     let script = Script::new([
         Play::Says("先等等"),
         Play::calls(&[
-            ("tg_send_file", r#"{"path":"out/report.pdf"}"#),
-            ("tg_send_file", r#"{"path":"../outside.txt"}"#),
+            ("tg_send", r#"{"files":["out/report.pdf"]}"#),
+            ("tg_send", r#"{"files":["../outside.txt"]}"#),
         ]),
         Play::Says("好了"),
     ]);
