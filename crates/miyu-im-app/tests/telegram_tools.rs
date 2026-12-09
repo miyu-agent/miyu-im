@@ -115,7 +115,7 @@ async fn in_a_group_she_quotes_mentions_and_searches_with_the_telegram_tools() {
         history.contains("Alice (20001) msg=50: 今晚吃火锅"),
         "{history}"
     );
-    // 群里的工具面只有 Telegram 的（核心照名字的前缀放，IM-3）：说话、记录这几件，没有 QQ 的。
+    // 群里的工具面：Telegram 的说话、记录这几件，加上别的平台本机也能用的（施工 I-322，核心 IM-7）；QQ 只在群、私聊里用的没有。
     let (_, request) = script.requests().into_iter().last().expect("请求过模型");
     let names: Vec<String> = request.tools.iter().map(|tool| tool.name.clone()).collect();
     for wanted in [
@@ -132,8 +132,11 @@ async fn in_a_group_she_quotes_mentions_and_searches_with_the_telegram_tools() {
             "{wanted}：{names:?}"
         );
     }
+    assert!(names.iter().any(|name| name == "qq_send"), "{names:?}");
     assert!(
-        !names.iter().any(|name| name.starts_with("qq_")),
+        !names.iter().any(|name| {
+            ["qq_quote", "qq_mention", "qq_skip_reply", "qq_recall"].contains(&name.as_str())
+        }),
         "{names:?}"
     );
     // 场所那一段照驱动给的叫法写（施工 I-188：原来写死 `QQ group`）。

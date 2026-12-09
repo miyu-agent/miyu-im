@@ -203,7 +203,7 @@ fn a_bad_item_drops_only_that_item() {
             seen(Code::OutOfRange, "chatty.restraint_k", 4, 26, "0", None),
             seen(Code::OutOfRange, "chatty.restraint_cap", 4, 45, "nan", None),
             seen(
-                Code::BadFormat,
+                Code::OutOfRange,
                 "chatty.continuation_window",
                 4,
                 72,
