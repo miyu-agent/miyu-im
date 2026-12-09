@@ -86,7 +86,8 @@ async fn she_skips_the_turn_with_dc_skip_reply_and_sends_nothing() {
     assert_eq!(results(&home, 1).await, [dc_sentence("skipped")]);
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert!(fake.messages().is_empty(), "{:?}", fake.messages());
-    // 频道里的工具面只有 Discord 的：没有 QQ、Telegram 的。
+    // 频道里的工具面：Discord 的那一套，加上别的平台本机也能用的几件（施工 I-322，核心 IM-7：QQ 的发消息、查聊天记录这些，
+    // 照预设开关）；别的平台只在群、私聊里用的（引用、@、不回复）没有。
     let (_, request) = script.requests().into_iter().last().expect("请求过模型");
     let names: Vec<String> = request.tools.iter().map(|tool| tool.name.clone()).collect();
     for wanted in [
@@ -103,10 +104,23 @@ async fn she_skips_the_turn_with_dc_skip_reply_and_sends_nothing() {
             "{wanted}：{names:?}"
         );
     }
+    for wanted in ["qq_send", "qq_chat_history"] {
+        assert!(
+            names.iter().any(|name| name == wanted),
+            "{wanted}：{names:?}"
+        );
+    }
     assert!(
-        !names
-            .iter()
-            .any(|name| name.starts_with("qq_") || name.starts_with("tg_")),
+        !names.iter().any(|name| {
+            [
+                "qq_quote",
+                "qq_mention",
+                "qq_skip_reply",
+                "qq_recall",
+                "tg_quote",
+            ]
+            .contains(&name.as_str())
+        }),
         "{names:?}"
     );
     home.stop_extensions().await;
@@ -174,6 +188,33 @@ async fn dc_chat_history_finds_what_was_said_in_this_channel() {
     assert!(
         history.contains(&format!("msg={FIRST}: 今晚吃火锅")),
         "{history}"
+    );
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
+async fn a_qq_tool_called_from_a_discord_channel_is_done_like_from_the_terminal() {
+    // 施工 I-322（核心 IM-7，2026-12-08 项目主人定）：别的平台登记了 `local` 的工具在场所会话里也给。Discord 的频道里调
+    // `qq_chat_history`：核心收这一次调用（原来工具面里没有它，调不了），im 照本机的会话调它办（原来当成对不上的平台、不叫驱动
+    // 做）。这里 QQ 没连着，本机的会话里调也是答够不着（`outreach.rs`）；连着的照 `outreach.rs`、`elsewhere.rs` 那几个测试的办。
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([
+        Play::calls(&[("qq_chat_history", r#"{"query":"火锅"}"#)]),
+        Play::Says("查到了"),
+    ]);
+    let home = started_after_alice(&fake, script).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000055", CHANNEL, &calling("查查 QQ 那边")),
+    );
+    fake.until_message(1).await;
+    let found = results(&home, 1).await;
+    let answered = found.last().expect("调了");
+    assert!(answered.contains("QQ is not reachable"), "{answered}");
+    let log = std::fs::read_to_string(miyu_im::dirs::log_file(&home.root)).unwrap_or_default();
+    assert!(
+        log.contains("platform tool called from another platform"),
+        "照本机的会话办的：{log}"
     );
     home.stop_extensions().await;
 }
