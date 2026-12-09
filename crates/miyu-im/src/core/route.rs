@@ -52,6 +52,7 @@ mod charged;
 mod command;
 mod decide;
 mod deferred;
+mod deliver;
 mod discipline;
 mod driven;
 mod elsewhere;
@@ -217,6 +218,8 @@ pub(crate) struct Route {
     chores: JoinSet<()>,
     /// 正在传的文件（施工 I-231，`uploading`）：同一份还在传的不再传。
     uploading: uploading::Uploading,
+    /// 两个会话之间请办的事记着几次（施工 I-334，`deliver.rs`）。
+    delegations: deliver::Delegations,
     /// im 的状态目录（`status_file::dir`）：每个驱动自己的状态目录在它下面照平台的名字（施工 Q-2，`toolset::Call::store`；施工
     /// I-70 中上起几个驱动各一个，`status_file::store_in`）。
     store: PathBuf,
@@ -351,6 +354,7 @@ impl Route {
             spoken: HashMap::new(),
             chores: JoinSet::new(),
             uploading: uploading::Uploading::default(),
+            delegations: deliver::Delegations::default(),
             jobs: JoinSet::new(),
             recall,
             recalled,

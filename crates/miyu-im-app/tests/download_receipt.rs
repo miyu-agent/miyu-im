@@ -1,5 +1,5 @@
 //! 下载的回执（施工 I-247，2026-11-17 项目主人验收第 35 条；I-268）：真核心拉起真桥、假 NapCat。终端管理员私聊里叫她传一个
-//! 文件，她用 `qq_send_file` 传了；对方下载了，NapCat 推来一条对方发的、只带这个文件的私聊消息：不开一轮。文件编号对得上、名字
+//! 文件，她用 `qq_send` 的 `files` 传了；对方下载了，NapCat 推来一条对方发的、只带这个文件的私聊消息：不开一轮。文件编号对得上、名字
 //! 不一样的也是（I-268：传文件回的编号记进状态目录的 `sent-files.json`，桥重启也认得）。对方真发来一个别的文件、再说一句的，
 //! 照常开一轮。
 
@@ -63,7 +63,7 @@ async fn next_private(napcat: &mut Answering) -> String {
 async fn a_download_receipt_of_her_file_does_not_open_a_turn() {
     let (release, hold) = oneshot::channel();
     let lines = Lines::new([
-        Line::uses("", "qq_send_file", r#"{"path":"say-01.mp3"}"#).released_by(hold),
+        Line::uses("", "qq_send", r#"{"files":["say-01.mp3"]}"#).released_by(hold),
         Line::says("发了"),
         Line::says("收到你的文件了"),
         Line::says("在"),

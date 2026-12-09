@@ -1,0 +1,4 @@
+<delegated from="{from}">You in {from} asked you to do this here. Nobody here asked for it. Do it and post here what it calls for, quoting or @-ing people here as asked.
+Request: {request}
+Words to use: {text}
+Already uploaded here: {files}</delegated>

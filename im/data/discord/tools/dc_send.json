@@ -1,4 +1,4 @@
 {
   "description": "Message a person (user) or a group you are in. For this chat, just reply.",
-  "parameters": {"type":"object","properties":{"user":{"type":"string"},"group":{"type":"string"},"text":{"type":"string"},"bot":{"type":"string"},"quote":{"type":"string"},"mentions":{"type":"array","items":{"type":"string"}}},"required":["text"]}
+  "parameters": {"type":"object","properties":{"user":{"type":"string"},"group":{"type":"string"},"text":{"type":"string"},"bot":{"type":"string"}},"required":["text"]}
 }

@@ -3,6 +3,7 @@
 //! （[`super::Effect`]）或者照 im 的聊天记录答。
 
 pub mod args;
+pub mod delivery;
 pub mod glance;
 pub mod history;
 pub mod mention;

@@ -26,12 +26,12 @@ async fn quoted(call: &Call, msg: String) -> Done {
     };
     let fetched = match message(link.as_ref(), &call.to, &msg).await {
         Ok(fetched) => fetched,
-        Err(Missed::Failed(_)) => return Done::from(refused(call, "not-found")),
+        Err(Missed::Failed(_)) => return Done::from(refused(call, "not-quoted")),
         Err(Missed::Unanswered) => return Done::from(refused(call, "unanswered")),
         Err(_) => return Done::from(refused(call, "unreachable")),
     };
     if !recallable(&fetched, &call.to, &call.bot) {
-        return Done::from(refused(call, "not-found"));
+        return Done::from(refused(call, "not-quoted"));
     }
     Done {
         answer: call.answers.say("quoted", &[], false),

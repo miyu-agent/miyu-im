@@ -113,4 +113,5 @@ turn_marks = [
     "<style-note>", "<another-line>", "<context-style-note>", "<persona-reminder>", "<env time=\"",
     "<glance>", "<glance-task>", "<sampled>", "<scheduled-task>", "<moderation-precheck>", "<reached>",
     "<impostor ", "<muted ", "<unmuted ", "<undelivered ", "<unshown ", "<venue>", "<venue_note>",
+    "<delegated ",
 ]

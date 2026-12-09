@@ -75,7 +75,8 @@ async fn her_next_words_quote_the_message_she_picked() {
     says(&home, &napcat, (ADMIN, "member"), 103, words).await;
     let third = next_message(&mut napcat).await;
     assert_ne!(aimed(&third).0.as_deref(), Some("666"), "{third:?}");
-    assert_eq!(ended(&home, 3).await, refused("not-found", &[]));
+    // 施工 I-334：找不到的指她用 `qq_send` 的 `request`（`not-quoted`）。
+    assert_eq!(ended(&home, 3).await, refused("not-quoted", &[]));
     stopped(home).await;
 }
 

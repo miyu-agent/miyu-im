@@ -1,13 +1,13 @@
 //! 主动发消息的参数（施工 I-79：号写成字、负数的也认，0 和不合写法的不认）。
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::send_request;
-use crate::chat::{Id, Lead, To};
+use super::{Asked, asked, send_request};
+use crate::chat::{Id, To};
 
 #[test]
 fn a_send_names_one_target_by_number_or_text() {
-    let to = |args| send_request(&args).map(|(to, _, _)| to);
+    let to = |args| send_request(&args).map(|(to, _)| to);
     assert_eq!(
         to(json!({"user": 10001, "text": "hi"})),
         Some(To::Private(Id::from(10001)))
@@ -34,39 +34,44 @@ fn a_send_names_one_target_by_number_or_text() {
 }
 
 #[test]
-fn a_send_parses_optional_quote_and_mentions() {
-    let (_, _, lead) = send_request(&json!({
-        "group": 12345,
-        "text": "hello",
-        "quote": 987654,
-        "mentions": [111, "222", 111]
-    }))
-    .expect("valid request");
+fn a_send_reads_text_request_and_files_to_one_chat_or_this_one() {
+    // 施工 I-334（设计 15 第二节）：目标至多一个，不写是当前会话；三样至少一样；空字当没写；文件写成一个字的当一个，至多 8 个。
+    let read = |args: Value| asked(&args);
     assert_eq!(
-        lead,
-        Lead {
-            reply: Some("987654".to_string()),
-            more: vec!["111".to_string(), "222".to_string()],
-            ..Lead::default()
-        }
+        read(json!({"group": 31, "request": " 引用小明那条 ", "text": "驱动装好了"})),
+        Some(Asked {
+            to: Some(To::Group(Id::from(31))),
+            text: Some("驱动装好了".to_string()),
+            request: Some("引用小明那条".to_string()),
+            files: Vec::new(),
+        })
     );
-
-    let (_, _, lead) = send_request(&json!({
-        "group": 12345,
-        "text": "hello",
-        "quote": " 555 ",
-        "mentions": ["10001"]
-    }))
-    .expect("valid string quote");
-    assert_eq!(lead.reply.as_deref(), Some("555"));
-    assert_eq!(lead.more, vec!["10001".to_string()]);
-
-    for wrong in [
-        json!({"group": 12345, "text": "hi", "quote": "not-an-id"}),
-        json!({"group": 12345, "text": "hi", "mentions": 111}),
-        json!({"group": 12345, "text": "hi", "mentions": [0]}),
-        json!({"group": 12345, "text": "hi", "mentions": ["bad id"]}),
+    assert_eq!(
+        read(json!({"files": "out.png", "text": ""})),
+        Some(Asked {
+            to: None,
+            text: None,
+            request: None,
+            files: vec!["out.png".to_string()],
+        })
+    );
+    assert_eq!(
+        read(json!({"user": "20002", "files": ["a.pdf", " b.pdf "]}))
+            .map(|asked| (asked.to, asked.files)),
+        Some((
+            Some(To::Private(Id::from(20002))),
+            vec!["a.pdf".to_string(), "b.pdf".to_string()]
+        ))
+    );
+    for bad in [
+        json!({"group": 31}),
+        json!({"group": 31, "text": "  "}),
+        json!({"group": 31, "user": 7, "text": "hi"}),
+        json!({"group": 31, "files": [1]}),
+        json!({"group": 31, "files": vec!["a"; 9]}),
+        json!({"group": 31, "files": {"a": 1}}),
+        json!({"group": 0, "text": "hi"}),
     ] {
-        assert_eq!(send_request(&wrong), None, "{wrong}");
+        assert_eq!(read(bad.clone()), None, "{bad}");
     }
 }
