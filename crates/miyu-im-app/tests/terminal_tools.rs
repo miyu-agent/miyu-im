@@ -167,7 +167,7 @@ async fn from_the_terminal_she_lists_a_group_s_files_and_sends_one() {
     // 一轮里接连调两件：列群文件、传文件，再说一句。
     let lines = Lines::new([
         Line::uses("", "qq_group_files", "{\"group\":31}"),
-        Line::uses("", "qq_send_file", "{\"group\":31,\"path\":\"report.txt\"}"),
+        Line::uses("", "qq_send", "{\"group\":31,\"files\":[\"report.txt\"]}"),
         Line::says("好。"),
     ]);
     let (home, mut napcat) = up(&lines).await;

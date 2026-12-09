@@ -1,5 +1,5 @@
 //! Discord 的图和文件（施工 I-311，设计 14 第 3.3、3.4 节）：真核心拉起真程序，连本机的假 Discord。频道里叫她的那一条带的图取回来
-//! 交给她看（照编号重新取那一条、拿新的地址再下）；私聊里她调 `dc_send_file`，工作区里的文件照附件传、带文件名，工作区外面的不传。
+//! 交给她看（照编号重新取那一条、拿新的地址再下）；私聊里她调 `dc_send` 的 `files`（施工 I-336 起，原来是 `dc_send_file`），工作区里的文件照附件传、带文件名，工作区外面的不传。
 
 use std::path::PathBuf;
 
@@ -132,8 +132,8 @@ async fn a_file_in_her_workspace_goes_to_discord_as_an_attachment() {
     let script = Script::new([
         Play::Says("先等等"),
         Play::calls(&[
-            ("dc_send_file", r#"{"path":"out/report.pdf"}"#),
-            ("dc_send_file", r#"{"path":"../outside.txt"}"#),
+            ("dc_send", r#"{"files":["out/report.pdf"]}"#),
+            ("dc_send", r#"{"files":["../outside.txt"]}"#),
         ]),
         Play::Says("好了"),
     ]);

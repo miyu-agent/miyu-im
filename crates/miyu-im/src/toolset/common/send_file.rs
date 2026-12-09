@@ -23,7 +23,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::TARGET;
-use crate::toolset::{Call, Effect, Planned};
+use serde_json::Value;
+
+use crate::toolset::{Call, Effect, Planned, Upload};
 
 use super::args::bad_args;
 
@@ -39,11 +41,24 @@ pub fn send_file(call: &Call, upload: Duration) -> Planned {
     else {
         return bad_args(call, "path is required");
     };
+    match pinned_file(call, asked, upload) {
+        Ok(Upload { path, name, size }) => Planned::Host(Effect::Upload { path, name, size }),
+        Err(answer) => Planned::Now(answer),
+    }
+}
+
+/// 判一个要发的文件 `asked`（模块的说明）、钉一份进 `outbox/`：交回钉好的那一份；不发的交回答她的话（施工 I-334：`qq_send` 的
+/// `files` 一个一个照它判）。
+///
+/// # Errors
+///
+/// 连不上、对端读不到本机文件、没有这个文件、在工作区外面、钉不住、是链接：答她的那句。
+pub fn pinned_file(call: &Call, asked: &str, upload: Duration) -> Result<Upload, Value> {
     let Some(link) = &call.link else {
-        return Planned::Now(call.answers.say("unreachable", &[], true));
+        return Err(call.answers.say("unreachable", &[], true));
     };
     if !link.local_files() {
-        return Planned::Now(call.answers.say("not-local", &[], true));
+        return Err(call.answers.say("not-local", &[], true));
     }
     let outbox = call.store.join(OUTBOX);
     sweep(&outbox, upload);
@@ -54,17 +69,15 @@ pub fn send_file(call: &Call, upload: Duration) -> Planned {
         pin(&workspace, &wanted, &outbox)
     };
     match pinned {
-        Ok(Pinned { path, name, bytes }) => Planned::Host(Effect::Upload {
+        Ok(Pinned { path, name, bytes }) => Ok(Upload {
             path: plain(&path),
             name,
             size: size(bytes),
         }),
-        Err(Refused::NoFile) => Planned::Now(call.answers.say("no-file", &[("path", asked)], true)),
-        Err(Refused::Outside) => {
-            Planned::Now(call.answers.say("outside", &[("path", asked)], true))
-        }
-        Err(Refused::Unsendable) => Planned::Now(call.answers.say("unsendable", &[], true)),
-        Err(Refused::Link) => Planned::Now(call.answers.say("link", &[("path", asked)], true)),
+        Err(Refused::NoFile) => Err(call.answers.say("no-file", &[("path", asked)], true)),
+        Err(Refused::Outside) => Err(call.answers.say("outside", &[("path", asked)], true)),
+        Err(Refused::Unsendable) => Err(call.answers.say("unsendable", &[], true)),
+        Err(Refused::Link) => Err(call.answers.say("link", &[("path", asked)], true)),
     }
 }
 

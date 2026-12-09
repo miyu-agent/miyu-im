@@ -255,10 +255,29 @@ impl Route {
                 tracing::info!(target: TARGET, tool = "chat_send", "send here refused");
                 answerer.answer(&id, answers.say("send-here", &[], true));
             }
-            Planned::Host(Effect::Send { to, text, lead }) => {
+            // 一次 `qq_send`（施工 I-334，设计 15）：照 `deliver.rs` 办、答。
+            Planned::Host(Effect::Deliver {
+                to,
+                text,
+                request,
+                files,
+            }) => {
+                let call = params["call_id"].as_str().unwrap_or_default().to_string();
+                let delivery = super::deliver::Delivery {
+                    to,
+                    text,
+                    request,
+                    files,
+                };
+                let reply = ((id, answers, answerer), (session.as_str(), line.as_str()));
+                return self
+                    .dispatch(reply, (&peer, owner.as_deref(), (&call, &tool)), delivery)
+                    .await;
+            }
+            Planned::Host(Effect::Send { to, text }) => {
                 let answer = Answer::Tool(id, answers, answerer);
                 return self
-                    .reach((peer.platform, Some(peer.bot)), (to, text, lead), answer)
+                    .reach((peer.platform, Some(peer.bot)), (to, text), answer)
                     .await;
             }
             // 发言排行（施工 I-20）：照 im 自己按人数的条数排，名字照群成员的缓存，没有的写号；施工 I-301 起还答哪几天（有记录
@@ -390,7 +409,7 @@ fn labelled(mut answer: Value, label: Option<&str>) -> Value {
 
 /// 记一行运行日志：出错的 `WARN platform tool failed`，成了的 `INFO platform tool done`；`said` 是答她的那句的开头（施工 I-16：
 /// 首页活动流照它写做了什么）。
-fn logged(venue: &str, tool: &str, answer: &Value) {
+pub(super) fn logged(venue: &str, tool: &str, answer: &Value) {
     let text: String = answer["blocks"]
         .as_array()
         .into_iter()

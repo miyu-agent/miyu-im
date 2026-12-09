@@ -19,7 +19,7 @@ use miyu_client::time::{Timestamp, UtcOffset};
 use miyu_client::tooltext::{Access, load};
 use serde_json::{Map, Value, json};
 
-use crate::chat::{Id, Lead, Link, Media, Platform, To};
+use crate::chat::{Id, Link, Media, Platform, To};
 use crate::core::Caller;
 use crate::core::blobs::{Unstored, put};
 
@@ -218,8 +218,6 @@ pub enum Effect {
         to: To,
         /// 发什么（去掉首尾空白、不空）。
         text: String,
-        /// 可选的引用和 @。
-        lead: Lead,
     },
     /// 这个群最近 `days` 天谁说得最多，列前 `limit` 个（`qq_activity_ranking`，施工 I-20）：im 照自己按人数的条数排，答 `activity`
     /// （哪几天、合计、每天的、前几名，施工 I-301 `common::ranking::answered`），一个都没有的答 `no-activity`（`days`）。
@@ -243,6 +241,18 @@ pub enum Effect {
         name: String,
         /// 多大，照人的单位写好（`3.4 MB`）。
         size: String,
+    },
+    /// 一次 `qq_send`（施工 I-334，设计 15）：`text` 原话直接发，`request` 请那个群里的她办，`files` 逐个传；发到哪照 `to`（没写的
+    /// 是当前会话）。im 照设计 15 第二节办、答。
+    Deliver {
+        /// 发到哪；没写的是当前会话。
+        to: Option<To>,
+        /// 原话。
+        text: Option<String>,
+        /// 请那个群里的她办的事。
+        request: Option<String>,
+        /// 判过、钉好的文件。
+        files: Vec<Upload>,
     },
 }
 
@@ -346,6 +356,13 @@ pub trait ToolSet: Send + Sync {
     fn local(&self, tool: &str, args: &Value, answers: &Answers) -> Option<Planned> {
         let _ = (tool, args, answers);
         None
+    }
+
+    /// 本机的会话里这件工具要经哪个机器人号办由参数 `bot` 说（施工 I-334：`qq_send` 改走场所那一条路以后照旧，施工 I-81 下下）：
+    /// 这个平台连着几个号、没写 `bot` 的不猜，答有哪几个号。别的工具照连着的头一个号。
+    fn picks_bot(&self, tool: &str) -> bool {
+        let _ = tool;
+        false
     }
 
     /// 终端、网页里调这一件时（设计 13，`venues` 带 `local` 的那几件）要不要说是哪个群、哪个私聊（参数 `group`、`private`）：要的照
@@ -472,7 +489,7 @@ pub mod common;
 mod send;
 mod usage;
 
-pub use send::send_request;
+pub use send::{Asked, FILES_MOST, Upload, asked, send_request};
 
 #[cfg(test)]
 mod tests;

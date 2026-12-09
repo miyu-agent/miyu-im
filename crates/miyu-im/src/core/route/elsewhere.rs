@@ -88,7 +88,7 @@ impl Route {
         let (platform, set, answers) = &toolset;
         // 主动发消息（施工 I-40）：经参数 `bot` 写的号，没写的这个平台只连着一个号时经它（施工 I-81 下下）。
         match set.local(&asked.tool, &params["args"], answers) {
-            Some(Planned::Host(Effect::Send { to, text, lead })) => {
+            Some(Planned::Host(Effect::Send { to, text })) => {
                 let bot = match self.local_sender(*platform, &params["args"]["bot"]) {
                     Ok(bot) => bot,
                     Err(bots) => {
@@ -99,7 +99,7 @@ impl Route {
                     }
                 };
                 let answer = Answer::Tool(asked.id, Arc::clone(answers), asked.answerer);
-                return self.reach((*platform, bot), (to, text, lead), answer).await;
+                return self.reach((*platform, bot), (to, text), answer).await;
             }
             Some(Planned::Now(answer)) => {
                 asked.answerer.answer(&asked.id, answer);
@@ -137,7 +137,19 @@ impl Route {
             }
             (_, Aimed::At(to)) => Some(to),
         };
-        self.elsewhere(params, asked, toolset, (target, None)).await
+        let bot = match set.picks_bot(&asked.tool) {
+            true => match self.local_sender(*platform, &params["args"]["bot"]) {
+                Ok(bot) => bot,
+                Err(bots) => {
+                    tracing::info!(target: TARGET, session = asked.line, why = "which-bot", "platform tool failed");
+                    let said = answers.say("which-bot", &[("bots", &bots)], true);
+                    asked.answerer.answer(&asked.id, said);
+                    return Ok(());
+                }
+            },
+            false => None,
+        };
+        self.elsewhere(params, asked, toolset, (target, bot)).await
     }
 
     /// 照终端管理员算，在场所 `target`（空的：不找场所，经机器人号 `bot`，没给的照这个平台连着的挑）里办这一次调用（模块的说明）。

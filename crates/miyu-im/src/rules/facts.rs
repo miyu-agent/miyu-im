@@ -33,6 +33,13 @@ const SAMPLED: &str = "facts/sampled.txt";
 /// 会话的定时任务到点开的那一轮带的一块（设计 12，施工 I-198）：字段 `text` 是人写的要做什么。
 const SCHEDULED_TASK: &str = "facts/scheduled-task.txt";
 
+/// 别的会话里的她请这个群里的她办一件事开的那一轮带的一块（设计 15，施工 I-334）：字段 `from` 是从哪个会话来的，`request` 是请办的
+/// 事，`text` 是同时写了的要说的话、`files` 是同时传到这里的文件（没有的写 `none`）。
+const DELEGATED: &str = "facts/delegated.txt";
+
+/// [`DELEGATED`] 认的字段。
+const DELEGATED_FIELDS: &[&str] = &["from", "request", "text", "files"];
+
 /// 时不时看一眼那一轮带的一句（设计 05，施工 I-89）在出厂目录里的位置：施工 I-243 起只有私聊那一轮还带（群里的换成 [`GLANCE_TAIL`]）。
 const GLANCE: &str = "facts/glance.txt";
 
@@ -138,6 +145,8 @@ pub(super) struct Facts {
     pub(super) sampled: Template,
     /// 会话的定时任务（施工 I-198）。
     pub(super) scheduled_task: Template,
+    /// 别的会话里的她请办的事（施工 I-334）。
+    pub(super) delegated: Template,
     /// 时不时看一眼（施工 I-89）。
     pub(super) glance: Template,
     /// 看一眼时的额外提示词（施工 I-196）。
@@ -166,6 +175,7 @@ pub(super) fn load(dir: &Path, problems: &mut Vec<Problem>) -> Option<Facts> {
     let precheck = template(dir, PRECHECK, PRECHECK_FIELDS, problems);
     let sampled = template(dir, SAMPLED, &[], problems);
     let scheduled_task = template(dir, SCHEDULED_TASK, STYLE_NOTE_FIELDS, problems);
+    let delegated = template(dir, DELEGATED, DELEGATED_FIELDS, problems);
     let glance = template(dir, GLANCE, &[], problems);
     let glance_note = template(dir, GLANCE_NOTE, STYLE_NOTE_FIELDS, problems);
     let style_note = template(dir, STYLE_NOTE, STYLE_NOTE_FIELDS, problems);
@@ -186,6 +196,7 @@ pub(super) fn load(dir: &Path, problems: &mut Vec<Problem>) -> Option<Facts> {
         precheck: precheck?,
         sampled: sampled?,
         scheduled_task: scheduled_task?,
+        delegated: delegated?,
         glance: glance?,
         glance_note: glance_note?,
         style_note: style_note?,
@@ -249,6 +260,11 @@ impl super::Venues {
     /// 概率触发抽中直接开的那一轮带的一句（施工 I-197）：出厂的，跑着不再读。
     pub fn sampled(&self) -> &Template {
         &self.factory.facts.sampled
+    }
+
+    /// 别的会话里的她请办的事开的那一轮带的一块（施工 I-334）：出厂的，跑着不再读。
+    pub fn delegated(&self) -> &Template {
+        &self.factory.facts.delegated
     }
 
     /// 会话的定时任务到点开的那一轮带的一块（施工 I-198）：出厂的，跑着不再读。

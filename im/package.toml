@@ -4,7 +4,7 @@
 [package]
 # 版本、能装的系统（施工 I-126，进官方软件源要的）：版本两个包一样，打标签 `v<版本>` 发版；系统是三台 CI 测过的那三种，
 # 一种打一个 `.miyu`（`.github/workflows/release.yml`）。
-version = "0.3.24"
+version = "0.3.25"
 targets = ["linux-x86_64", "macos-aarch64", "windows-x86_64"]
 protocol = [1, 1]
 # 最低要的核心（施工 I-267）：钉的核心是 rc.11 那一版（I-302 起：起停只调 extension.start、stop，不再照更旧的核心改调开关；I-298 跟着去掉长期目标），更旧的核心装的时候就说要更新。
@@ -45,7 +45,7 @@ platform = ["qq", "tg", "dc"]
 [features.im-send]
 name = { en = "Send messages and files", zh = "发消息和文件", ja = "メッセージとファイルを送る" }
 summary = { en = "Send messages and files to groups and private chats", zh = "往群和私聊发消息、发文件", ja = "グループや個人チャットにメッセージとファイルを送る" }
-tools = ["qq_send", "qq_send_file", "tg_send", "tg_send_file", "dc_send", "dc_send_file"]
+tools = ["qq_send", "tg_send", "dc_send"]
 
 [features.im-view]
 name = { en = "View chats", zh = "查看聊天", ja = "チャットを見る" }

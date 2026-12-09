@@ -43,8 +43,6 @@ struct Job {
     to: To,
     /// 拆好的几段：拆成几条的照它发；转成图画不成的也照它（施工 O-59 下）。
     pieces: Vec<String>,
-    /// 首条带上的引用和 @。
-    lead: Lead,
     /// 长文怎么发（施工 O-59 下，`long`）。
     long: Long,
     /// 对方的场所会话：发成了记 `reached`；没有的不记。
@@ -75,6 +73,8 @@ pub(super) enum Answer {
     Tool(Value, Arc<Answers>, Answerer),
     /// 方法：编号。
     Method(Value, Answerer),
+    /// 工具（施工 I-334 的 `qq_send`）：同 [`Answer::Tool`]，答的话前头接上 `before`（这次同时传的文件那几行；空的不接）。
+    Then(Value, Arc<Answers>, Answerer, String),
 }
 
 impl Route {
@@ -144,7 +144,7 @@ impl Route {
     pub(super) async fn reach(
         &mut self,
         (platform, bot): (Platform, Option<Id>),
-        (to, text, lead): (To, String, Lead),
+        (to, text): (To, String),
         answer: Answer,
     ) -> Result<(), Gone> {
         let bot = self.platforms.sender(platform, bot);
@@ -188,7 +188,6 @@ impl Route {
             bot,
             to,
             pieces,
-            lead,
             long,
             session,
             bots: self.platforms.bots(platform),
@@ -245,7 +244,7 @@ async fn send(job: &Job) -> Result<usize, Undone> {
     let Some(link) = job.bots.get(&job.bot) else {
         return Err(("unreachable", None));
     };
-    let empty = Lead::default();
+    let lead = Lead::default();
     let drawn = match &job.long {
         Long::Image(venue, text) => draw(&job.caller, venue, text, WAIT).await,
         Long::Split | Long::Forward(..) => None,
@@ -258,19 +257,17 @@ async fn send(job: &Job) -> Result<usize, Undone> {
         }],
         (Long::Image(..), Some(drawn)) => drawn
             .iter()
-            .enumerate()
-            .map(|(index, page)| Outgoing::Picture {
+            .map(|page| Outgoing::Picture {
                 file: &page.file,
-                lead: if index == 0 { &job.lead } else { &empty },
+                lead: &lead,
             })
             .collect(),
         (Long::Split | Long::Image(..), _) => job
             .pieces
             .iter()
-            .enumerate()
-            .map(|(index, piece)| Outgoing::Text {
+            .map(|piece| Outgoing::Text {
                 text: piece,
-                lead: if index == 0 { &job.lead } else { &empty },
+                lead: &lead,
             })
             .collect(),
     };
@@ -312,10 +309,23 @@ async fn note(job: &Job, session: &str) {
 
 /// 答：工具照答的话（`sent`，没成的照那一句、算出错），方法照 `{sent: <几段>}`、没成的拒那个原因（NapCat 说的不带）。
 fn finish(answer: Answer, outcome: Result<usize, Undone>) {
+    // 同时传了文件的（施工 I-334）：答的话前头接上传文件的那几行。
+    let (answer, before) = match answer {
+        Answer::Then(id, tools, answerer, before) => (Answer::Tool(id, tools, answerer), before),
+        other => (other, String::new()),
+    };
+    let ahead = |mut said: Value| {
+        if !before.is_empty()
+            && let Some(text) = said["blocks"][0]["text"].as_str()
+        {
+            said["blocks"][0]["text"] = Value::from(format!("{before}\n{text}"));
+        }
+        said
+    };
     match (answer, outcome) {
         (Answer::Tool(id, tools, answerer), Ok(_)) => {
             tracing::info!(target: TARGET, tool = "chat_send", "platform tool done");
-            answerer.answer(&id, tools.say("sent", &[], false));
+            answerer.answer(&id, ahead(tools.say("sent", &[], false)));
         }
         (Answer::Tool(id, tools, answerer), Err((why, detail))) => {
             tracing::warn!(target: TARGET, tool = "chat_send", why, "platform tool failed");
@@ -324,12 +334,13 @@ fn finish(answer: Answer, outcome: Result<usize, Undone>) {
                 .map(|detail| ("detail", detail))
                 .into_iter()
                 .collect();
-            answerer.answer(&id, tools.say(why, &fields, true));
+            answerer.answer(&id, ahead(tools.say(why, &fields, true)));
         }
         (Answer::Method(id, answerer), Ok(pieces)) => {
             tracing::info!(target: TARGET, pieces, "export send");
             answerer.answer(&id, json!({"sent": pieces}));
         }
+        (Answer::Then(..), _) => unreachable!("上面换成了 Tool"),
         (Answer::Method(id, answerer), Err((why, _))) => {
             let why = match why {
                 "unreachable" => "not_connected",

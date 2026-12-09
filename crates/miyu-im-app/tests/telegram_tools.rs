@@ -97,7 +97,8 @@ async fn in_a_group_she_quotes_mentions_and_searches_with_the_telegram_tools() {
     assert_eq!(
         found[2..],
         [
-            tg_sentence("not-found", &[]),
+            // 施工 I-335：引用找不到的指她用 `tg_send` 的 `request`。
+            tg_sentence("not-quoted", &[]),
             tg_sentence("not-members", &[("who", "30003")])
         ]
     );

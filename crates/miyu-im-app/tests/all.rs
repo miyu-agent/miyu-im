@@ -40,6 +40,7 @@ mod control;
 mod core;
 mod core_refusals;
 mod defaults_moved;
+mod delegation;
 mod dependencies;
 mod disciplines;
 mod display_names;

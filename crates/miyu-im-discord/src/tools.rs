@@ -9,8 +9,8 @@ use miyu_client::tooltext::Access;
 
 use std::time::Duration;
 
-use miyu_im::toolset::common::{glance, history, ranking, send_file, usage};
-use miyu_im::toolset::{Answers, Call, Decl, Effect, Planned, Reach, ToolSet, send_request};
+use miyu_im::toolset::common::{delivery, glance, history, ranking, usage};
+use miyu_im::toolset::{Call, Decl, Planned, Reach, ToolSet};
 use serde_json::{Map, Value};
 
 mod acts;
@@ -43,9 +43,6 @@ pub const TOKEN_USAGE: &str = "dc_token_usage";
 /// 定下一次什么时候看一眼：只在开着时不时看一眼的场所里有（`GLANCE_PLUGIN`）。
 pub const GLANCE: &str = "dc_glance";
 
-/// 往这个场所传她工作区里的一份文件（施工 I-311，同 `tg_send_file`）：放开的会话不限工作区（LV-4）。
-pub const SEND_FILE: &str = "dc_send_file";
-
 /// 撤回（施工 I-312，同 `qq_recall`）：撤她给的那几条，没给的撤叫她做的那条引用的那一条；私聊里能照 `group` 指到频道里撤。
 pub const RECALL: &str = "dc_recall";
 
@@ -62,7 +59,7 @@ const VENUES: &[&str] = &["private", "group"];
 const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。
-const TOOLS: [Decl; 11] = [
+const TOOLS: [Decl; 10] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -104,11 +101,6 @@ const TOOLS: [Decl; 11] = [
         venues: VENUES,
     },
     Decl {
-        name: SEND_FILE,
-        access: Access::Venue,
-        venues: EVERYWHERE,
-    },
-    Decl {
         name: RECALL,
         access: Access::Venue,
         venues: VENUES,
@@ -121,7 +113,7 @@ const TOOLS: [Decl; 11] = [
 ];
 
 /// 答的话：名字和认的字段。宿主替这一套答的（发成了没有、排行、看一眼、够不着）也在这里。
-const ANSWERS: [(&str, &[&str]); 44] = [
+const ANSWERS: [(&str, &[&str]); 48] = [
     ("skipped", &[]),
     ("glance-set", &["minutes"]),
     (
@@ -143,7 +135,12 @@ const ANSWERS: [(&str, &[&str]); 44] = [
     ("history-admin-only", &[]),
     ("sent", &[]),
     ("no-target", &[]),
-    ("no-recipient", &[]),
+    // 跨会话发消息（施工 I-335、I-336，同 QQ 的 I-334）：委托、当前会话、次数，引用找不到时指向 `request`。
+    ("request-group-only", &[]),
+    ("files-here", &[]),
+    ("handed-over", &[]),
+    ("too-often", &[]),
+    ("not-quoted", &[]),
     ("which-bot", &["bots"]),
     // 终端里用场所工具（设计 13，施工 I-220）：同 OneBot 那六句。
     ("chat-in-group", &["group"]),
@@ -230,21 +227,20 @@ impl ToolSet for DcTools {
         (tool == GLANCE).then_some(miyu_im::toolset::GLANCE_PLUGIN)
     }
 
-    fn local(&self, tool: &str, args: &Value, answers: &Answers) -> Option<Planned> {
-        // 本机的会话只有主动发消息：交给 im 照这个平台连着的号发（同 QQ，施工 I-40、I-81 下下）。
-        (tool == CHAT_SEND).then(|| sending(args, answers))
+    fn picks_bot(&self, tool: &str) -> bool {
+        // 本机的会话里连着几个号时要写 `bot`（同 QQ，施工 I-81 下下、I-334）。
+        tool == CHAT_SEND
     }
 
     fn plan(&self, call: Call) -> Planned {
         match call.tool.as_str() {
-            CHAT_SEND => sending(&call.args, &call.answers),
+            CHAT_SEND => delivery::deliver(&call, self.upload),
             QUOTE => quote::quote(call),
             MENTION => mention::mention(call),
             CHAT_HISTORY => history::history(call, BAD_USER),
             ACTIVITY_RANKING => ranking::ranking(&call),
             TOKEN_USAGE => usage::usage(call, BAD_USER),
             GLANCE => glance::glance(&call),
-            SEND_FILE => send_file::send_file(&call, self.upload),
             RECALL => acts::recall(call),
             REACT => acts::react(call),
             // 「这一轮不说话」im 的读的一头当场答，到不了这里；照说不会。
@@ -261,12 +257,4 @@ fn connected(config: &Map<String, Value>) -> bool {
         .get("tokens")
         .and_then(Value::as_array)
         .is_some_and(|tokens| tokens.iter().any(|token| !token.is_null() && token != ""))
-}
-
-/// 主动发消息：写对了交 im 发，没写发给谁的叫她在这个会话里直接写。
-fn sending(args: &Value, answers: &Answers) -> Planned {
-    match send_request(args) {
-        Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
-        None => Planned::Now(answers.say("no-recipient", &[], true)),
-    }
 }

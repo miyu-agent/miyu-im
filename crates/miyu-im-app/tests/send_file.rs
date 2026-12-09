@@ -1,4 +1,4 @@
-//! 传文件（施工 I-130）：真核心照开关拉起真桥、假 NapCat 从本机连进来、她照台词说。群里她调 `qq_send_file`：工作区里的文件钉进
+//! 传文件（施工 I-130）：真核心照开关拉起真桥、假 NapCat 从本机连进来、她照台词说。群里她调 `qq_send` 的 `files`（施工 I-334 起，原来是 `qq_send_file`）：工作区里的文件钉进
 //! im 状态目录的 `qq/outbox/`，把那一份的路径交给 NapCat 的 `upload_group_file`（不读进来、不转 base64），当场答在传了，传完删掉。
 //! 工作区外面的：群友叫的不传，答不是工作区里的文件；主人本人叫的、完全放开的会话照传（施工 LV-4，项目主人 11-10 定），交的也是
 //! 钉进 `outbox/` 的那一份，传完删的不是原文件。哪个系统都传（施工 I-185 下下，项目主人 11-10：别管什么身份）。
@@ -27,8 +27,8 @@ const RULES: &str = "[[rule]]\nmatch = { kind = \"group\" }\ndiscipline = \"when
 /// 她第一步传两份（工作区里的、工作区外面的），等 `hold` 放行；第二步说「好了」。
 fn lines(hold: oneshot::Receiver<()>) -> Lines {
     Lines::new([
-        Line::uses("传给你", "qq_send_file", r#"{"path":"out/report.pdf"}"#)
-            .and("qq_send_file", r#"{"path":"../outside.txt"}"#)
+        Line::uses("传给你", "qq_send", r#"{"files":["out/report.pdf"]}"#)
+            .and("qq_send", r#"{"files":["../outside.txt"]}"#)
             .released_by(hold),
         Line::says("好了"),
     ])
@@ -180,8 +180,8 @@ async fn the_same_file_still_uploading_is_not_sent_again() {
     // 压着头两条发东西的回应（第一份上传、她说的「好了」；两次调用都不带话，不占名额），第一份一直在传到她说完。
     let (release, hold) = oneshot::channel();
     let lines = Lines::new([
-        Line::uses("", "qq_send_file", r#"{"path":"out/report.pdf"}"#).released_by(hold),
-        Line::uses("", "qq_send_file", r#"{"path":"out/report.pdf"}"#),
+        Line::uses("", "qq_send", r#"{"files":["out/report.pdf"]}"#).released_by(hold),
+        Line::uses("", "qq_send", r#"{"files":["out/report.pdf"]}"#),
         Line::says("好了"),
     ]);
     let (home, mut napcat, _) = started_showing(Arc::new(lines), RULES, |napcat| {

@@ -1,0 +1,1 @@
+Not found: no message with that msg in this chat. To quote in another group, use dc_send with request.

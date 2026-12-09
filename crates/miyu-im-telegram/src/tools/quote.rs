@@ -16,7 +16,7 @@ pub(super) fn quote(call: Call) -> Planned {
                 answer: call.answers.say("quoted", &[], false),
                 effect: Some(Effect::Quote { msg, author: None }),
             },
-            Ok(None) => Done::from(call.answers.say("not-found", &[], true)),
+            Ok(None) => Done::from(call.answers.say("not-quoted", &[], true)),
             Err(detail) => Done::from(call.answers.say("failed", &[("detail", &detail)], true)),
         }
     }))

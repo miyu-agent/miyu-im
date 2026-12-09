@@ -9,8 +9,8 @@
 use std::time::Duration;
 
 use miyu_client::tooltext::Access;
-use miyu_im::toolset::common::{glance, history, ranking, send_file, usage};
-use miyu_im::toolset::{Answers, Call, Decl, Effect, Planned, Reach, ToolSet, send_request};
+use miyu_im::toolset::common::{delivery, glance, history, ranking, usage};
+use miyu_im::toolset::{Call, Decl, Planned, Reach, ToolSet};
 use miyu_im::tuning::Tuning;
 use serde_json::{Map, Value};
 
@@ -85,9 +85,6 @@ pub const CHAT_HISTORY: &str = "qq_chat_history";
 /// 取图、视频、文件（施工 O-33）：私聊、群都给。
 pub const FETCH_MEDIA: &str = "qq_fetch_media";
 
-/// 往这个场所传她工作区里的一份文件（施工 I-130）：私聊、群都给，路径交 NapCat 自己读、传。
-pub const SEND_FILE: &str = "qq_send_file";
-
 /// 定下一次什么时候看一眼（设计 05，施工 I-89 下）：私聊、群都给，只在开着时不时看一眼的场所里有（`GLANCE_PLUGIN`）。
 pub const GLANCE: &str = "qq_glance";
 
@@ -119,7 +116,7 @@ const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。撤回、禁言、戳一戳在平台上留下后果，`avatar` 在平台上取东西、写进这个会话的工作区，都是在场所里做的事
 /// （`venue`）；`members` 只读。
-const TOOLS: [Decl; 22] = [
+const TOOLS: [Decl; 21] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -225,15 +222,10 @@ const TOOLS: [Decl; 22] = [
         access: Access::Read,
         venues: VENUES,
     },
-    Decl {
-        name: SEND_FILE,
-        access: Access::Venue,
-        venues: EVERYWHERE,
-    },
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 76] = [
+const ANSWERS: [(&str, &[&str]); 80] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -296,7 +288,12 @@ const ANSWERS: [(&str, &[&str]); 76] = [
     ("members", &["shown", "total", "list"]),
     ("no-members", &[]),
     ("no-target", &[]),
-    ("no-recipient", &[]),
+    // 施工 I-334（设计 15）：`qq_send` 的委托、当前会话、次数，`qq_quote` 找不到时指向 `request`。
+    ("request-group-only", &[]),
+    ("files-here", &[]),
+    ("handed-over", &[]),
+    ("too-often", &[]),
+    ("not-quoted", &[]),
     ("failed", &["detail"]),
     ("unanswered", &[]),
     ("unreachable", &[]),
@@ -400,6 +397,10 @@ impl ToolSet for QqTools {
         }
     }
 
+    fn picks_bot(&self, tool: &str) -> bool {
+        tool == CHAT_SEND
+    }
+
     fn aims(&self, tool: &str) -> bool {
         // 撤回只在群、私聊里用（不进终端），私聊里能指到群里撤（施工 I-299，12-05 主人私聊叫她撤群里一段话题撤不了）。
         tool == RECALL
@@ -426,14 +427,6 @@ impl ToolSet for QqTools {
         }
     }
 
-    fn local(&self, tool: &str, args: &Value, answers: &Answers) -> Option<Planned> {
-        // 本机的会话只有主动发消息（施工 I-40）：同场所会话里那一条路，交给 im 发。
-        (tool == CHAT_SEND).then(|| match send_request(args) {
-            Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
-            None => Planned::Now(answers.say("no-recipient", &[], true)),
-        })
-    }
-
     fn plan(&self, call: Call) -> Planned {
         match call.tool.as_str() {
             RECALL | MUTE | POKE | KICK => acting::acting(call),
@@ -450,12 +443,7 @@ impl ToolSet for QqTools {
             SET_CARD => card::set_card(call),
             NOTICES => notices::notices_of(call),
             CHAT_HISTORY => history::history(call, "user must be a QQ number or a name"),
-            SEND_FILE => send_file::send_file(&call, self.upload),
-            CHAT_SEND => match send_request(&call.args) {
-                Some((to, text, lead)) => Planned::Host(Effect::Send { to, text, lead }),
-                // 没写发给谁（施工 I-16：以前借禁言那句「要对方引用或 @」，把她带偏去反复试）：回这个会话直接写字。
-                None => Planned::Now(call.answers.say("no-recipient", &[], true)),
-            },
+            CHAT_SEND => delivery::deliver(&call, self.upload),
             // 「这一轮不说话」im 的读的一头当场答，到不了这里；照说不会。
             SKIP_REPLY => Planned::Now(call.answers.say("skipped", &[], false)),
             AVATAR => lookup::avatar(self, call),
