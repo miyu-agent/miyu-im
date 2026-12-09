@@ -1,7 +1,7 @@
 //! 一次 `qq_send` 怎么办（施工 I-334，设计 15 第二节）：驱动判过参数、钉好文件，交回 `Effect::Deliver`，这里照规则办、答。
 //!
 //! - 发到当前会话（没写目标、写的就是这个会话）：文件照传；字、请办的事不发，答她直接回（延续施工 I-293）。终端里没有当前会话，
-//!   答 `chat-needed`。
+//!   答 `chat-which`（带认得的群，施工 I-339）。
 //! - 发到别处：文件照传到那里；写了 `request` 的（只会是群，私聊驱动当场拒了）请那个群里的她办：在那个群的会话里开一轮，带一块
 //!   `delegated` 事实（同定时任务那样开，`direct` 是假，关起来的会话里照不可信跑）；没写 `request`、写了 `text` 的照原来的发法发。
 //! - 两个群的她来回请：同一对会话 [`WINDOW`] 里至多 [`MOST`] 次 `request`，多了的答 `too-often`。
@@ -108,7 +108,9 @@ impl Route {
             Some(to) => owner.is_none() && *to == peer.to,
         };
         if here && owner.is_some() {
-            answered(answers.say("chat-needed", &[], true));
+            // 施工 I-339：带上认得的群、频道（同 `elsewhere.rs`）。
+            let list = self.known_chats(peer.platform, Some(&peer.bot)).await;
+            answered(answers.say("chat-which", &[("list", &list)], true));
             return Ok(());
         }
         let target = match (&delivery.to, here) {

@@ -182,6 +182,41 @@ impl Link for Bot {
         Box::pin(async move { acted(&self.api, "setMessageReaction", &params).await })
     }
 
+    fn groups(&self) -> Reply<'_, Vec<miyu_im::chat::Group>> {
+        // Telegram 没有「列出机器人在的群」的接口（施工 I-339）：交收消息时见过的群，重启从头记。
+        let titles = self.known.titles();
+        Box::pin(async move {
+            Ok(titles
+                .into_iter()
+                .filter_map(|(chat, title)| {
+                    Some(miyu_im::chat::Group {
+                        id: Id::new(&chat)?,
+                        name: Some(title).filter(|title| !title.is_empty()),
+                        members: None,
+                        within: None,
+                        section: None,
+                    })
+                })
+                .collect())
+        })
+    }
+
+    fn friends(&self) -> Reply<'_, Vec<miyu_im::chat::Friend>> {
+        // Telegram 的机器人没有好友（施工 I-339）：交收消息时见过的人。
+        let people = self.known.people();
+        Box::pin(async move {
+            Ok(people
+                .into_iter()
+                .filter_map(|(user, name)| {
+                    Some(miyu_im::chat::Friend {
+                        id: Id::new(&user)?,
+                        name: Some(name).filter(|name| !name.is_empty()),
+                    })
+                })
+                .collect())
+        })
+    }
+
     fn group_name<'a>(&'a self, group: &'a Id) -> Reply<'a, Option<String>> {
         let title = self.known.title(group.as_str());
         Box::pin(async move { Ok(title) })

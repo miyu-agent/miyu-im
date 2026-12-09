@@ -62,16 +62,11 @@ fn features_offered_to_the_terminal_hold_its_tools_and_the_others_hold_none() {
             .iter()
             .find(|(_, tools)| tools.iter().any(|one| one == tool))
             .map(|(id, _)| id.as_str());
-        assert!(
-            matches!(
-                owner,
-                Some("im-send" | "im-view" | "im-files" | "im-modlog" | "im-usage")
-            ),
-            "{tool} 归 {owner:?}"
-        );
+        // 施工 I-339：给终端的按平台各一个功能，QQ 的都在 `im-qq`。
+        assert_eq!(owner, Some("im-qq"), "{tool} 归 {owner:?}");
     }
-    // 查看聊天那一组都给终端了（设计 13 第一节第 2 条）。
-    for tool in &features["im-view"] {
+    // 给终端的那一个功能里都是终端用得上的（设计 13 第一节第 2 条）。
+    for tool in &features["im-qq"] {
         assert!(local.contains(&tool.as_str()), "{tool}");
     }
 }

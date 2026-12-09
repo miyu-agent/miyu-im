@@ -130,9 +130,10 @@ impl Route {
                 return Ok(());
             }
             (Reach::Chat, Aimed::Here) => {
-                asked
-                    .answerer
-                    .answer(&asked.id, answers.say("chat-needed", &[], true));
+                // 施工 I-339：带上认得的群、频道，她照号再调（终端里她原来不知道 Discord 频道的号）。
+                let list = self.known_chats(*platform, None).await;
+                let said = answers.say("chat-which", &[("list", &list)], true);
+                asked.answerer.answer(&asked.id, said);
                 return Ok(());
             }
             (_, Aimed::At(to)) => Some(to),

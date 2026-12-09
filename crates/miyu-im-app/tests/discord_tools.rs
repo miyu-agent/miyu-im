@@ -218,3 +218,48 @@ async fn a_qq_tool_called_from_a_discord_channel_is_done_like_from_the_terminal(
     );
     home.stop_extensions().await;
 }
+
+#[tokio::test]
+async fn a_channel_written_by_name_is_found_and_an_unknown_name_lists_the_channels() {
+    // 施工 I-339（12-09 项目主人报：终端里她五次都把频道写成「主频道」，Discord 的工具一律要号，全报错）：写成名字的照频道表找号。
+    // 「#闲聊」认成这个频道（发到正在回的这个频道，答直接回）；没有的名字当场答、列出认得的频道和号，不去问 Discord。
+    let fake = FakeDiscord::start(true).await;
+    let script = Script::new([
+        Play::calls(&[
+            ("dc_send", r##"{"group":"#闲聊","text":"测试"}"##),
+            ("dc_send", r#"{"group":"主频道","text":"测试"}"#),
+        ]),
+        Play::Says("好"),
+    ]);
+    let home = started_after_alice(&fake, script).await;
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000056", CHANNEL, &calling("往主频道发一条")),
+    );
+    fake.until_message(1).await;
+    let found = results(&home, 1).await;
+    assert_eq!(
+        found[found.len() - 2],
+        dc_sentence("send-here"),
+        "{found:?}"
+    );
+    let unknown = found.last().expect("调了");
+    assert!(
+        unknown.starts_with("Not done: nothing here is named 主频道.")
+            && unknown.contains(&format!("Miyu 测试服 #闲聊 ({CHANNEL})")),
+        "{unknown}"
+    );
+    let posted: Vec<String> = fake
+        .calls()
+        .into_iter()
+        .filter(|(method, path, _)| method == "POST" && path.ends_with("/messages"))
+        .map(|(_, path, _)| path)
+        .collect();
+    assert!(
+        posted
+            .iter()
+            .all(|path| *path == format!("/channels/{CHANNEL}/messages")),
+        "名字没当成号去问 Discord：{posted:?}"
+    );
+    home.stop_extensions().await;
+}
