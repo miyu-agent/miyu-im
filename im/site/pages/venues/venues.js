@@ -58,9 +58,10 @@ export function mountVenues(view, { request, path }) {
   let seen = null;
   // 卡片相关的方法、能贴的表情都带上选中的平台（施工 I-85 中、补）：浮窗、新建里也照它。机器人号也带上（施工 I-81 中，项目主人
   // 10-30 定：在一个连接下建的、改的卡只管那个号）：交的卡没写号的补上选中的号（宿主照整个平台的那张抄一张给它再改）；写了号的（移出时
-  // 照卡自己的，`ownCardOf`）不动。
+  // 照卡自己的，`ownCardOf`）不动。定时任务的三个（`tasks.*`）同样带上（施工 I-341，12-10 项目主人报：连着不止一个平台时宿主
+  // 认不出卡，拒 `bad_params`，页面报「保存失败」、列表一直空）。
   const scoped = (method, params) => {
-    if (!method.startsWith('cards.') && method !== 'reactions') return request(method, params);
+    if (!/^(cards|tasks)\./.test(method) && method !== 'reactions') return request(method, params);
     const card = params?.card;
     const mine = card && !('bot' in card) ? { card: { ...card, bot: chosenBot } } : {};
     return request(method, { ...params, ...mine, platform: chosen, bot: chosenBot });
