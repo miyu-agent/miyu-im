@@ -77,28 +77,29 @@ export function taskPage(card, request) {
   // 每隔几分钟、cron 打字；每天几点、某一刻的日子和时刻照网页软件画的选取器（施工 I-242，原来是浏览器自带的 time、datetime-local）。
   const value = element('input', 'input');
   const day = dateField({ after: true });
-  const clock = clockField('08:00');
+  // 叫 time 不叫 clock：同名会盖住上面印时刻的 `clock()`，列表一画就报错（施工 I-342）。
+  const time = clockField('08:00');
   const unit = element('span', 'faint');
   const shape = () => {
     value.hidden = kind.value === 'daily' || kind.value === 'once';
     day.hidden = kind.value !== 'once';
-    clock.hidden = !value.hidden;
+    time.hidden = !value.hidden;
     value.inputMode = kind.value === 'every' ? 'numeric' : '';
     value.placeholder = kind.value === 'cron' ? '0 8 * * 1-5' : '';
     unit.textContent = kind.value === 'every' ? say('unit/minutes') : '';
   };
   // 照种类读、写那一格：每天几点是 `HH:MM`，某一刻是 `YYYY-MM-DDTHH:MM`（同原来的 datetime-local，whenOf、formOf 不变）。
   const read = () => {
-    if (kind.value === 'daily') return clock.value;
-    if (kind.value === 'once') return day.value && clock.value ? `${day.value}T${clock.value}` : '';
+    if (kind.value === 'daily') return time.value;
+    if (kind.value === 'once') return day.value && time.value ? `${day.value}T${time.value}` : '';
     return value.value;
   };
   const write = (text) => {
     value.value = '';
     day.value = '';
-    clock.value = '08:00';
-    if (kind.value === 'daily' && text) clock.value = text;
-    else if (kind.value === 'once' && text) [day.value, clock.value] = text.split('T');
+    time.value = '08:00';
+    if (kind.value === 'daily' && text) time.value = text;
+    else if (kind.value === 'once' && text) [day.value, time.value] = text.split('T');
     else if (kind.value !== 'daily' && kind.value !== 'once') value.value = text;
   };
   kind.addEventListener('change', () => {
@@ -128,16 +129,20 @@ export function taskPage(card, request) {
     save.disabled = true;
     const params = { card: card(), text: text.value.trim(), when };
     if (editing) params.id = editing;
+    // 只有存这一下算「保存失败」；存成了再重画列表，列表画不出来不报保存失败（施工 I-342）。
+    let answer = null;
     try {
-      const answer = await request('tasks.save', params);
-      if (answer.saved) {
-        fill(null);
-        await refresh();
-      } else toast(answer.message || say('failed/save'));
+      answer = await request('tasks.save', params);
     } catch {
-      toast(say('failed/save'));
+      // 下面照没存上提示。
     }
     save.disabled = false;
+    if (!answer?.saved) {
+      toast(answer?.message || say('failed/save'));
+      return;
+    }
+    fill(null);
+    await refresh();
   });
   // 要做什么那一格不写标签（施工 I-240，项目主人 11-14：窄的时候标签被挤成一字一行），占满一行，例子写在框里。
   const what = element('div', 'row tasks-what');
@@ -146,7 +151,7 @@ export function taskPage(card, request) {
   const whenLabel = element('div', 'label');
   whenLabel.append(element('div', 'label-name', say('tasks/when')), element('small', null, say('tasks/when-hint', { zone })));
   const picked = element('span', 'inline');
-  picked.append(kind, value, day, clock, unit);
+  picked.append(kind, value, day, time, unit);
   whenRow.append(whenLabel, picked);
   const foot = element('div', 'tasks-foot');
   foot.append(cancel, save);
