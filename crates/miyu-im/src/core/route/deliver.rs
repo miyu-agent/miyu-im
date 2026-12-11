@@ -17,13 +17,14 @@ use serde_json::{Value, json};
 use super::driven::logged;
 use super::judges::Tag;
 use super::lanes::Responded;
+use super::named::label;
 use super::outreach::Answer;
 use super::session::Peer;
 use super::{Route, applied};
 use crate::TARGET;
 use crate::chat::To;
 use crate::core::{Answerer, Gone};
-use crate::toolset::{Answers, Upload};
+use crate::toolset::{Answers, Said, Upload};
 
 /// 同一对会话里请办的事最多几次（[`WINDOW`] 以内）。
 const MOST: usize = 6;
@@ -80,9 +81,18 @@ fn lined(lines: &[String]) -> String {
     trimmed.join("\n")
 }
 
-/// 几行答话合成一句；`error` 的是出错。
-fn joined(lines: &[String], error: bool) -> Value {
-    json!({"blocks": [{"type": "text", "text": lined(lines)}], "error": error})
+/// 几行答话合成一句；`error` 的是出错，给人看的那一句照 `said`（施工 I-344）。
+fn joined(answers: &Answers, lines: &[String], error: bool, said: Option<&Said>) -> Value {
+    answers.result(lined(lines), error, said)
+}
+
+/// 传文件那几行给人看的那一句（施工 I-344）：一个的照它那一句（正在传、还在传），几个的说正在上传几个文件。
+fn uploads(saids: Vec<Option<Said>>) -> Option<Said> {
+    match saids.len() {
+        0 => None,
+        1 => saids.into_iter().next().flatten(),
+        count => Some(Said::new("uploading-several").counted("count", count)),
+    }
 }
 
 impl Route {
@@ -134,6 +144,7 @@ impl Route {
             }
         };
         let mut lines = Vec::new();
+        let mut saids = Vec::new();
         for file in &delivery.files {
             let said = match self
                 .uploading
@@ -142,27 +153,31 @@ impl Route {
                 Some(guard) => {
                     let pinned = (file.path.clone(), file.name.clone());
                     self.upload((session, line), &target, pinned, guard);
-                    answers.text("uploading", &[("name", &file.name), ("size", &file.size)])
+                    let fields = [("name", file.name.as_str()), ("size", &file.size)];
+                    saids.push(answers.said("uploading", &fields));
+                    answers.text("uploading", &fields)
                 }
                 None => {
                     // 同一份还在传：这次钉的那一份不用了（同 `Effect::Upload`）。
                     if let Err(error) = std::fs::remove_file(&file.path) {
                         tracing::debug!(target: TARGET, error = %error, "pinned file not removed");
                     }
+                    saids.push(answers.said("still-uploading", &[("name", &file.name)]));
                     answers.text("still-uploading", &[("name", &file.name)])
                 }
             };
             lines.push(said);
         }
+        let uploaded = uploads(saids);
         let worded = delivery.text.is_some() || delivery.request.is_some();
         if here {
             let answer = match (lines.is_empty(), worded) {
                 (true, _) => answers.say("send-here", &[], true),
                 (false, true) => {
                     lines.push(answers.text("files-here", &[]));
-                    joined(&lines, false)
+                    joined(&answers, &lines, false, uploaded.as_ref())
                 }
-                (false, false) => joined(&lines, false),
+                (false, false) => joined(&answers, &lines, false, uploaded.as_ref()),
             };
             answered(answer);
             return Ok(());
@@ -174,7 +189,11 @@ impl Route {
                 .await?;
             lines.push(answers.text(opened, &[]));
             let failed = opened != "handed-over";
-            answered(joined(&lines, failed));
+            let said = match failed {
+                true => answers.said(opened, &[]),
+                false => Some(Said::new(opened).with("to", self.chat_label(&target).await)),
+            };
+            answered(joined(&answers, &lines, failed, said.as_ref()));
             return Ok(());
         }
         if let Some(text) = delivery.text {
@@ -188,8 +207,18 @@ impl Route {
                 )
                 .await;
         }
-        answered(joined(&lines, false));
+        answered(joined(&answers, &lines, false, uploaded.as_ref()));
         Ok(())
+    }
+
+    /// 场所 `target` 给人看的名字（[`label`]），经它的机器人号的连接问；没连着的写号。
+    async fn chat_label(&self, target: &Peer) -> String {
+        match self.link_for(target.platform, Some(&target.bot)) {
+            Some(link) => label(link.as_ref(), &target.to).await,
+            None => match &target.to {
+                To::Group(id) | To::Private(id) => id.to_string(),
+            },
+        }
     }
 
     /// 请群 `target` 里的她办 `request`（模块的说明）：交回答她的那一句的名字（`handed-over`、`chat-off`、`too-often`、

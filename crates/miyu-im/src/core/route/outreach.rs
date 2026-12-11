@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use super::Route;
 use super::long::{WAIT, draw, nodes};
+use super::named::label;
 use super::outbound::{pass, private_ctx};
 use super::session::Place;
 use crate::TARGET;
@@ -27,7 +28,7 @@ use crate::chat::Outgoing;
 use crate::chat::{Bots, Id, Platform};
 use crate::chat::{CallError, Lead, To};
 use crate::core::{Answerer, Caller, Gone, reason};
-use crate::toolset::{Answers, send_request as request};
+use crate::toolset::{Answers, Said, send_request as request};
 
 /// `reached` 事实的 `kind`。
 const REACHED: &str = "reached";
@@ -156,7 +157,7 @@ impl Route {
             .ok()
         });
         let (Some(bot), Some(target)) = (bot, made) else {
-            finish(answer, Err(("unreachable", None)));
+            finish(answer, Err(("unreachable", None)), None);
             return Ok(());
         };
         let applied = self.applied(&target);
@@ -164,7 +165,7 @@ impl Route {
         let passed = match pass(&text, &ctx, None, applied.params.split_chars) {
             Ok(passed) => passed,
             Err(_) => {
-                finish(answer, Err(("no-target", None)));
+                finish(answer, Err(("no-target", None)), None);
                 return Ok(());
             }
         };
@@ -233,7 +234,12 @@ async fn run(job: Job) {
     {
         note(&job, session).await;
     }
-    finish(job.answer, outcome);
+    // 给人看的「已发送到 X」（施工 I-344）：发成了再问名字，不拖发的那一步。
+    let to = match (&outcome, job.bots.get(&job.bot)) {
+        (Ok(_), Some(link)) => Some(label(link.as_ref(), &job.to).await),
+        _ => None,
+    };
+    finish(job.answer, outcome, to);
 }
 
 /// 没发成的：答的那一句（拒的原因）、NapCat 说的。
@@ -307,8 +313,9 @@ async fn note(job: &Job, session: &str) {
     }
 }
 
-/// 答：工具照答的话（`sent`，没成的照那一句、算出错），方法照 `{sent: <几段>}`、没成的拒那个原因（NapCat 说的不带）。
-fn finish(answer: Answer, outcome: Result<usize, Undone>) {
+/// 答：工具照答的话（`sent`，没成的照那一句、算出错），方法照 `{sent: <几段>}`、没成的拒那个原因（NapCat 说的不带）。发成了的
+/// 给人看的那一句写发到了 `to`（施工 I-344）。
+fn finish(answer: Answer, outcome: Result<usize, Undone>, to: Option<String>) {
     // 同时传了文件的（施工 I-334）：答的话前头接上传文件的那几行。
     let (answer, before) = match answer {
         Answer::Then(id, tools, answerer, before) => (Answer::Tool(id, tools, answerer), before),
@@ -325,7 +332,10 @@ fn finish(answer: Answer, outcome: Result<usize, Undone>) {
     match (answer, outcome) {
         (Answer::Tool(id, tools, answerer), Ok(_)) => {
             tracing::info!(target: TARGET, tool = "chat_send", "platform tool done");
-            answerer.answer(&id, ahead(tools.say("sent", &[], false)));
+            let mut said = tools.say("sent", &[], false);
+            let human = to.map(|to| Said::new("sent-to").with("to", to));
+            Said::put(human.as_ref(), &mut said);
+            answerer.answer(&id, ahead(said));
         }
         (Answer::Tool(id, tools, answerer), Err((why, detail))) => {
             tracing::warn!(target: TARGET, tool = "chat_send", why, "platform tool failed");

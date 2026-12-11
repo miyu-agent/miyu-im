@@ -6,11 +6,11 @@
 //! - `dc_react {msg, emoji}`：在那一条上贴一个表情。
 //! - 她给的编号先照 im 的聊天记录核对在这个场所里（人打得出别的频道的编号），没有的答 `not-found`。
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use miyu_im::chat::CallError;
 use miyu_im::toolset::common::args::bad_args;
-use miyu_im::toolset::{Call, Planned, msg_id};
+use miyu_im::toolset::{Call, Planned, Said, msg_id};
 
 /// 一次至多撤几条（同 QQ）。
 const MOST: usize = 32;
@@ -66,7 +66,7 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
         return call.answers.say("unreachable", &[], true);
     };
     // 先核对在不在这个场所里：不在的不交给平台。
-    let mut said: Vec<Option<String>> = Vec::with_capacity(msgs.len());
+    let mut said: Vec<Option<Refused>> = Vec::with_capacity(msgs.len());
     for msg in msgs {
         said.push(match check {
             true => unseen(call, msg).await,
@@ -88,22 +88,26 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
     }
     .into_iter();
     let mut done = 0;
+    let mut human = None;
     let lines: Vec<String> = msgs
         .iter()
         .zip(said)
         .map(|(msg, refused)| {
-            let sentence = match refused {
+            let outcome = match refused {
                 Some(refused) => refused,
                 None => match results.next() {
                     Some(Ok(())) => {
                         done += 1;
-                        call.answers.text("recalled", &[])
+                        Refused("recalled", None)
                     }
-                    Some(Err(error)) => undone_text(call, error),
-                    None => call.answers.text("unreachable", &[]),
+                    Some(Err(error)) => undone(error),
+                    None => Refused("unreachable", None),
                 },
             };
-            (msg, sentence.trim_end().to_string())
+            if msgs.len() == 1 {
+                human = outcome.said(call);
+            }
+            (msg, outcome.text(call).trim_end().to_string())
         })
         .map(|(msg, sentence)| match msgs.len() {
             1 => sentence,
@@ -117,10 +121,14 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
                 "batch",
                 &[("done", &done.to_string()), ("total", &total.to_string())],
             );
+            human = call.answers.said(
+                "batch",
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            );
             format!("{head}{}\n", lines.join("\n"))
         }
     };
-    json!({"blocks": [{"type": "text", "text": text}], "error": done == 0})
+    call.answers.result(text, done == 0, human.as_ref())
 }
 
 /// `dc_react` 的一次调用（模块的说明）。
@@ -138,35 +146,62 @@ pub(super) fn react(call: Call) -> Planned {
     };
     Planned::later(async move {
         if let Some(refused) = unseen(&call, &msg).await {
-            return json!({"blocks": [{"type": "text", "text": refused}], "error": true});
+            return refused.answer(&call);
         }
         let Some(link) = &call.link else {
             return call.answers.say("unreachable", &[], true);
         };
         match link.react(&call.to, &msg, &emoji, true).await {
             Ok(()) => call.answers.say("reacted", &[], false),
-            Err(error) => {
-                let text = undone_text(&call, error);
-                json!({"blocks": [{"type": "text", "text": text}], "error": true})
-            }
+            Err(error) => undone(error).answer(&call),
         }
     })
 }
 
+/// 一条的结局：答的那一句的名字、Discord 的原话（`failed` 带）。
+struct Refused(&'static str, Option<String>);
+
+impl Refused {
+    /// 答模型的字。
+    fn text(&self, call: &Call) -> String {
+        call.answers.text(self.0, &self.fields())
+    }
+
+    /// 给人看的那一句（施工 I-344）。
+    fn said(&self, call: &Call) -> Option<Said> {
+        call.answers.said(self.0, &self.fields())
+    }
+
+    /// 整次没办成的结果。
+    fn answer(&self, call: &Call) -> Value {
+        call.answers
+            .result(self.text(call), true, self.said(call).as_ref())
+    }
+
+    /// 模板的字段：只有平台的原话。
+    fn fields(&self) -> Vec<(&str, &str)> {
+        self.1
+            .as_deref()
+            .map(|detail| ("detail", detail))
+            .into_iter()
+            .collect()
+    }
+}
+
 /// 编号是 `msg` 的那一条不在 im 记下的这个场所里：答的那一句；在的是空的。
-async fn unseen(call: &Call, msg: &str) -> Option<String> {
+async fn unseen(call: &Call, msg: &str) -> Option<Refused> {
     match call.history.sender_of(&call.venue, msg).await {
         Ok(Some(_)) => None,
-        Ok(None) => Some(call.answers.text("not-found", &[])),
-        Err(detail) => Some(call.answers.text("failed", &[("detail", &detail)])),
+        Ok(None) => Some(Refused("not-found", None)),
+        Err(detail) => Some(Refused("failed", Some(detail))),
     }
 }
 
 /// 没办成的那一句：Discord 回了没成的照原话，等不到的说可能办了，别的说够不着。
-fn undone_text(call: &Call, error: CallError) -> String {
+fn undone(error: CallError) -> Refused {
     match error {
-        CallError::Failed { said, .. } => call.answers.text("failed", &[("detail", &said)]),
-        CallError::Timeout => call.answers.text("unanswered", &[]),
-        _ => call.answers.text("unreachable", &[]),
+        CallError::Failed { said, .. } => Refused("failed", Some(said)),
+        CallError::Timeout => Refused("unanswered", None),
+        _ => Refused("unreachable", None),
     }
 }

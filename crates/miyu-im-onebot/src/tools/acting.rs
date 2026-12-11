@@ -4,7 +4,7 @@
 //! 的那个机器人号的连接调动作。施工 O-48 起不挡人（谁叫的、禁谁都交给 QQ）。禁言、踢人交给群管理（`moderate`）。结果里写的人照这个群
 //! 缓存着的名字，没有的、私聊里的写号（「施工时定的」第 185 条）。
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use miyu_im::chat::{CallError, Id, Link, To};
 use miyu_im::toolset::{Call, Missed, NAME, Planned, clean, message};
@@ -144,6 +144,17 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
         .iter()
         .filter(|(_, outcome)| outcome.is_ok())
         .count();
+    let human = |outcome: &Result<(), Undone>| match outcome {
+        Ok(()) => call.answers.said("recalled", &[]),
+        Err(Undone(why, _)) => call.answers.said(why, &[]),
+    };
+    let (done_count, total) = (done.to_string(), outcomes.len().to_string());
+    let said = match outcomes.as_slice() {
+        [(_, outcome)] => human(outcome),
+        _ => call
+            .answers
+            .said("batch", &[("done", &done_count), ("total", &total)]),
+    };
     let text = match outcomes.as_slice() {
         [(_, outcome)] => sentence(outcome),
         _ => {
@@ -151,7 +162,6 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
                 .iter()
                 .map(|(msg, outcome)| format!("msg={msg}: {}", sentence(outcome).trim_end()))
                 .collect();
-            let (done_count, total) = (done.to_string(), outcomes.len().to_string());
             let head = call
                 .answers
                 .text("batch", &[("done", &done_count), ("total", &total)]);
@@ -159,7 +169,7 @@ async fn recalled(call: &Call, msgs: &[String], check: bool) -> Value {
             format!("{}\n{}\n", head.trim_end(), lines.join("\n"))
         }
     };
-    json!({"blocks": [{"type": "text", "text": text}], "error": done == 0})
+    call.answers.result(text, done == 0, said.as_ref())
 }
 
 /// 撤一条 `msg`，经那个机器人号这时的连接 `link`；`check` 的先 `get_msg` 核对（施工 O-48）：平台说没有、不在这个会话里的答

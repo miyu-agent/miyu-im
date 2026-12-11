@@ -13,9 +13,9 @@
 //! 施工 I-20（2026-10-21 项目主人定）：踢人不要二次确认；管理记录不记谁让她做的，只有一个备注（`reason`）。
 //!
 use miyu_im::chat::{Id, Rank};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use miyu_im::toolset::{Call, NAME, Planned, clean, duration};
+use miyu_im::toolset::{Call, NAME, Planned, Said, clean, duration};
 
 use super::acting::{Act, Undone, undone};
 use crate::admin::{self, records};
@@ -121,6 +121,25 @@ fn success(call: &Call, act: &Act, user: Id) -> String {
     }
 }
 
+/// 对 `user` 做 `act` 成了给人看的那一句（施工 I-344）：禁言的时长照能整除的单位写，不用答模型的 `1h 30m`。
+fn success_said(call: &Call, act: &Act, user: Id) -> Said {
+    let who = who(call, user);
+    match act {
+        Act::Mute { seconds: 0, .. } => Said::new("unmuted").with("who", who),
+        Act::Mute { seconds, .. } => Said::muted(&who, *seconds),
+        Act::Kick { block: true, .. } => Said::new("kicked-blocked").with("who", who),
+        _ => Said::new("kicked").with("who", who),
+    }
+}
+
+/// 没做成给人看的那一句（施工 I-344）：同 [`undone_text`] 的字段。
+fn undone_said(call: &Call, user: Option<Id>, Undone(why, detail): &Undone) -> Option<Said> {
+    let who = user.map(|user| who(call, user)).unwrap_or_default();
+    let detail = detail.as_deref().unwrap_or_default();
+    call.answers
+        .said(why, &[("who", who.as_str()), ("detail", detail)])
+}
+
 /// 没做成说的那一句的字：带对谁（`user` 是空的：整次没做）、平台说的原因。
 fn undone_text(call: &Call, user: Option<Id>, Undone(why, detail): &Undone) -> String {
     let who = user.map(|user| who(call, user)).unwrap_or_default();
@@ -131,12 +150,9 @@ fn undone_text(call: &Call, user: Option<Id>, Undone(why, detail): &Undone) -> S
 
 /// 没做成答的那一句。
 fn said(call: &Call, user: Option<Id>, undone: Undone) -> Value {
-    block(undone_text(call, user, &undone), true)
-}
-
-/// 一段字的工具结果。
-fn block(text: String, error: bool) -> Value {
-    json!({"blocks": [{"type": "text", "text": text}], "error": error})
+    let human = undone_said(call, user.clone(), &undone);
+    call.answers
+        .result(undone_text(call, user, &undone), true, human.as_ref())
 }
 
 /// 答的那一句（施工 I-17）：一个人的照原来的一句；几个人的头一行是成了几个，一人一行接在后面（成了的照成了的那一句，没成的那一句
@@ -144,8 +160,16 @@ fn block(text: String, error: bool) -> Value {
 fn answered(call: &Call, act: &Act, outcomes: &[(Id, Result<(), Undone>)]) -> Value {
     if let [(user, outcome)] = outcomes {
         return match outcome {
-            Ok(()) => block(success(call, act, user.clone()), false),
-            Err(undone) => block(undone_text(call, Some(user.clone()), undone), true),
+            Ok(()) => call.answers.result(
+                success(call, act, user.clone()),
+                false,
+                Some(&success_said(call, act, user.clone())),
+            ),
+            Err(undone) => call.answers.result(
+                undone_text(call, Some(user.clone()), undone),
+                true,
+                undone_said(call, Some(user.clone()), undone).as_ref(),
+            ),
         };
     }
     let lines: Vec<String> = outcomes
@@ -173,10 +197,14 @@ fn answered(call: &Call, act: &Act, outcomes: &[(Id, Result<(), Undone>)]) -> Va
     let head = call
         .answers
         .text("batch", &[("done", &done_count), ("total", &total)]);
+    let said = call
+        .answers
+        .said("batch", &[("done", &done_count), ("total", &total)]);
     // 模板换字会把字段里的换行转义掉：一行一个接在头一行后面（同查管理记录）。
-    block(
+    call.answers.result(
         format!("{}\n{}\n", head.trim_end(), lines.join("\n")),
         done == 0,
+        said.as_ref(),
     )
 }
 

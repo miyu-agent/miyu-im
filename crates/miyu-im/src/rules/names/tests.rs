@@ -46,7 +46,7 @@ fn every_language_file_names_the_tools_it_writes() {
                     ("en".to_string(), "A".to_string()),
                     ("zh".to_string(), "甲".to_string()),
                 ]),
-                subject: Some("who".to_string()),
+                subject: Some(Subject::one("who")),
             }
         )]),
         "空白的 b、没要的 c 不带，读不懂的 ja 不带"

@@ -57,6 +57,12 @@ fn the_answer_says_which_days_the_total_and_each_day_before_the_top() {
     };
     let answer = answered(&answers(), 3, &counted, 2);
     assert_eq!(answer["error"], false);
+    // 给人看的那一句（施工 I-344）：只带模板要的四格，不带英文拼的每天、排行。
+    assert_eq!(
+        answer["human"],
+        json!({"key": "software/im/activity", "fields": {
+            "from": "2026-12-04", "to": "2026-12-06", "total": "9928", "people": "3"}})
+    );
     assert_eq!(
         text(&answer).trim_end(),
         "2026-12-04 to 2026-12-06 (today so far): 9928 messages from 3 people.\n\

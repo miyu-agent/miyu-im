@@ -223,6 +223,11 @@ async fn kick_and_mute_are_done_and_recorded_with_her_reason() {
         asks(&home, &napcat, MANAGER, 801, words("管一下"), 1).await,
         done("muted", &[("who", "小明"), ("duration", "10m")])
     );
+    // 给人看的那一句（施工 I-344）：时长照能整除的单位，核心照包的英文那一份查过才记。
+    assert_eq!(
+        human(&home, 1).await,
+        json!({"key": "software/im/muted-minutes", "fields": {"who": "小明", "count": "10"}})
+    );
     next_platform(&mut napcat).await;
     assert_eq!(
         asks(&home, &napcat, MANAGER, 802, words("放了吧"), 2).await,
@@ -233,6 +238,10 @@ async fn kick_and_mute_are_done_and_recorded_with_her_reason() {
     assert_eq!(
         asks(&home, &napcat, OWNER, 803, words("踢了"), 3).await,
         done("kicked-blocked", &[("who", "小明")])
+    );
+    assert_eq!(
+        human(&home, 3).await,
+        json!({"key": "software/im/kicked-blocked", "fields": {"who": "小明"}})
     );
     let kicked = next_platform(&mut napcat).await;
     assert_eq!(kicked["action"], "set_group_kick", "{kicked}");

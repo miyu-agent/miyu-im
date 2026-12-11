@@ -67,6 +67,11 @@ async fn she_messages_another_group_a_friend_and_a_stranger() {
         json!([{"type": "text", "data": {"text": "大家晚上好"}}])
     );
     assert_eq!(ended(&home, 1).await, done("sent", &[]));
+    // 给人看的那一句写发到了哪（施工 I-344）：999 不在她报的群里，写号。
+    assert_eq!(
+        human(&home, 1).await,
+        json!({"key": "software/im/sent-to", "fields": {"to": "999"}})
+    );
     let fact = std::fs::read_to_string(resources().join("packages/im/data/facts/reached.txt"))
         .expect("读得出")
         .replace("{text}", "大家晚上好")
@@ -87,6 +92,11 @@ async fn she_messages_another_group_a_friend_and_a_stranger() {
     .await;
     next_send(&mut napcat, "send_private_msg", "user_id", FRIEND).await;
     assert_eq!(ended(&home, 2).await, done("sent", &[]));
+    assert_eq!(
+        human(&home, 2).await,
+        json!({"key": "software/im/sent-to", "fields": {"to": "jie"}}),
+        "好友照 QQ 报的昵称写"
+    );
     assert_eq!(
         reached(&home.root, &format!("qq:30003:private:{FRIEND}")).len(),
         1
@@ -116,6 +126,11 @@ async fn she_messages_another_group_a_friend_and_a_stranger() {
     assert_eq!(
         ended(&home, 4).await,
         refused("bad-args", &[("detail", detail)])
+    );
+    assert_eq!(
+        human(&home, 4).await,
+        json!({"key": "software/im/bad-args"}),
+        "英文的原因不带"
     );
     stopped(home).await;
 }

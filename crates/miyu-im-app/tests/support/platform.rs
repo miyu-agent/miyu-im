@@ -182,6 +182,17 @@ pub async fn ended(home: &Home, turn: usize) -> (String, String) {
     )
 }
 
+/// 第 `turn` 轮完以后最后一次工具结果里给人看的那一句（施工 I-344）：核心查过、记进 `tool.result` 的 `human`；核心丢掉的是
+/// `null`。
+pub async fn human(home: &Home, turn: usize) -> Value {
+    let events = until_events(&home.root, &venue(), |events| {
+        of_kind(events, "turn.ended").len() >= turn
+    })
+    .await;
+    let results = of_kind(&events, "tool.result");
+    results.last().expect("调过工具")["body"]["human"].clone()
+}
+
 /// 出厂的那一句 `tool-results/<name>.txt`（施工 T-1 起挪进驱动的那几件的在 `onebot/tool-results/`，先找 im 的），字段照 `fields`
 /// 换，去掉行尾。
 pub fn sentence(name: &str, fields: &[(&str, &str)]) -> String {

@@ -19,8 +19,8 @@ use serde_json::Value;
 
 use miyu_im::chat::{DETAIL, Fetch, Id, Link, Source, To};
 use miyu_im::toolset::{
-    Call, Missed, Numbering, Planned, QQ_FILES, Stored, UNLIMITED, file_name, find_in_forwards,
-    kept, message, msg_id, over, owned, save, take, too_large,
+    Call, Missed, Numbering, Planned, QQ_FILES, Said, Stored, UNLIMITED, file_name,
+    find_in_forwards, kept, message, msg_id, over, owned, save, take, too_large,
 };
 
 /// 她要的那一样：消息的平台编号、第几样（从 1 数；写错的是 0，取的时候照「没有这一样」答）。
@@ -158,7 +158,9 @@ async fn fetch(
             .await
         {
             Stored::Image(block) => {
-                return Some(Ok(serde_json::json!({"blocks": [block], "error": false})));
+                let mut result = serde_json::json!({"blocks": [block], "error": false});
+                Said::put(Some(&Said::new("image")), &mut result);
+                return Some(Ok(result));
             }
             // 存不成图的（太大、不是图）照文件存。
             Stored::NotImage => {}

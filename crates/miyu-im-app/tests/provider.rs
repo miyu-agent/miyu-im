@@ -38,7 +38,8 @@ pub fn shipped_tools() -> Value {
             "display_name": {"en": named("en"), "ja": named("ja"), "zh": named("zh")},
         });
         let subject = &human("en")["tools"][name]["subject"];
-        if subject.is_string() {
+        // 一个参数的写字，几个参数的写数组（核心 PK-H1：发消息的照 `text`、`request`、`files` 第一个有值的）。
+        if subject.is_string() || subject.is_array() {
             entry["subject"] = subject.clone();
         }
         entry
@@ -141,6 +142,7 @@ async fn the_bridge_provides_first_and_answers_the_cores_requests() {
             "blocks": [{"type": "text", "text": shipped("onebot/tool-results/skipped.txt")}],
             "error": false,
             "end_turn": true,
+            "human": {"key": "software/im/skipped"},
         }})
     );
     let unknown = shipped("tool-results/unknown.txt").replace("{name}", "ban_all");
@@ -164,6 +166,7 @@ async fn the_bridge_provides_first_and_answers_the_cores_requests() {
         json!({"jsonrpc": "2.0", "id": "core-4", "result": {
             "blocks": [{"type": "text", "text": shipped("onebot/tool-results/unreachable.txt")}],
             "error": true,
+            "human": {"key": "software/im/unreachable", "fields": {"platform": "QQ"}},
         }})
     );
     // `tool.cancel` 不回；桥照样收发。
