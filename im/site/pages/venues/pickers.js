@@ -10,7 +10,7 @@ import { current } from './fields.js';
  */
 export function modelControl(field, mine, fallback, models, save, orValue, inherited) {
   const known = models || { models: [], pools: [], uses: {} };
-  const used = fallback ?? known.uses?.[field.use] ?? (field.orKey ? (orValue ?? known.uses?.chat) : null) ?? null;
+  const used = fallback ?? known.uses?.[field.use] ?? (field.orKey ? (orValue ?? known.uses?.chat) : null);
   const inherit = inherited(used);
   const button = pickButton(mine ?? inherit, () =>
     openPicker({
