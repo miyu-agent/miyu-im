@@ -77,8 +77,8 @@ async fn requests_are_approved_rejected_or_held_and_recorded() {
     );
     // 入群审批不设输出上限（施工 I-346，同判官 I-16）：带思考的模型在 300 token 会被截断。
     assert!(
-        first["max_tokens"] != 300 && first["max_completion_tokens"] != 300,
-        "{first}"
+        first.get("max_tokens").is_none() && first.get("max_completion_tokens").is_none(),
+        "入群审批请求不应设输出上限：{first}"
     );
     applies(&napcat, 50002, "问题：暗号\n答案：随便", "f2");
     let rejected = next_platform(&mut napcat).await;
