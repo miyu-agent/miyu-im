@@ -1,7 +1,8 @@
-//! 刷屏处理（施工 Q-5，设计 02 第一节第 7 条）：真核心拉起真桥、假 NapCat。这个群开了刷屏处理（`groups.json`，出厂关着）：小明自己连着
+//! 刷屏处理（施工 Q-5、I-348，设计 02 第一节第 7 条）：真核心拉起真桥、假 NapCat。这个群开了刷屏处理（`groups.json`，出厂关着）：小明自己连着
 //! 发三条一样的话（别人插话不打断），后两条撤回、禁言这个群设的时长，记进管理记录（谁做的是刷屏处理），给会话记一句 `moderated`；
-//! 第三条不交给 im。没开的群照常。
+//! 第三条起只进聊天记录（`backfill`），不判也不开回合，撤回后照常标撤回。没开的群照常。
 
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::support::group::*;
@@ -34,12 +35,41 @@ fn posts(napcat: &Answering, user: i64, message: i64, text: &str) {
     ));
 }
 
-/// 这个群的会话里记下的人说的话的编号。
+/// 这个群的会话里按正常实时消息记下的人说的话的编号（不含 `backfill`）。
 fn heard(events: &[Value]) -> Vec<String> {
     of_kind(events, "message.user")
         .iter()
+        .filter(|event| event["body"]["venue"]["backfill"] != true)
         .filter_map(|event| event["body"]["venue"]["msg"].as_str().map(str::to_string))
         .collect()
+}
+
+/// 这个群的会话里只进记录（`backfill` + `ambient`）的消息编号。
+fn backfilled(events: &[Value]) -> Vec<String> {
+    of_kind(events, "message.user")
+        .iter()
+        .filter(|event| {
+            event["body"]["venue"]["backfill"] == true && event["body"]["venue"]["ambient"] == true
+        })
+        .filter_map(|event| event["body"]["venue"]["msg"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// 照 `sql` 查 `records.db` 的计数，等到合 `wanted`。
+async fn until_records(home: &Home, sql: &str, wanted: i64) {
+    let path = miyu_im::dirs::state(&home.root).join("records.db");
+    within("聊天记录记上了", async {
+        loop {
+            let counted = Connection::open(&path)
+                .and_then(|db| db.query_row(sql, [], |row| row.get::<_, i64>(0)))
+                .unwrap_or(-1);
+            if counted == wanted {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -61,10 +91,13 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     posts(&napcat, FRIEND, 1105, "好了");
     assert_eq!(napcat.recalled().await, json!({"message_id": "1103"}));
     assert_eq!(napcat.recalled().await, json!({"message_id": "1104"}));
+    napcat.send(group_recall(GROUP, MEMBER, BOT, 1103));
+    napcat.send(group_recall(GROUP, MEMBER, BOT, 1104));
     let muted = next_platform(&mut napcat).await;
     // 第四条：只撤回，不再禁一次。
     posts(&napcat, MEMBER, 1106, "刷屏啦");
     assert_eq!(napcat.recalled().await, json!({"message_id": "1106"}));
+    napcat.send(group_recall(GROUP, MEMBER, BOT, 1106));
     assert_eq!(muted["action"], "set_group_ban", "{muted}");
     assert_eq!(
         muted["params"],
@@ -75,6 +108,7 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
             .iter()
             .any(|event| event["body"]["kind"] == "moderated")
             && heard(events).contains(&"1105".to_string())
+            && backfilled(events).len() >= 2
     })
     .await;
     let said =
@@ -94,8 +128,36 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     assert_eq!(
         heard(&events),
         ["1101", "1102", "1103", "1105"],
-        "第三条不交给 im"
+        "第三条起不走正常实时消息"
     );
+    assert_eq!(
+        backfilled(&events),
+        ["1104", "1106"],
+        "第三条与第四条只进记录、不判也不开回合"
+    );
+    assert!(
+        of_kind(&events, "turn.started").is_empty(),
+        "刷屏消息不开回合：{events:#?}"
+    );
+    // 聊天记录库里 1101、1103、1104、1106 全在，且 1103/1104/1106 带撤回标记、1101 完好。
+    until_records(
+        &home,
+        "SELECT count(*) FROM messages WHERE msg IN ('1101', '1103', '1104', '1106')",
+        4,
+    )
+    .await;
+    until_records(
+        &home,
+        &format!("SELECT count(*) FROM messages WHERE msg IN ('1103', '1104', '1106') AND recalled_by = 'qq:{BOT}'"),
+        3,
+    )
+    .await;
+    until_records(
+        &home,
+        "SELECT count(*) FROM messages WHERE msg = '1101' AND recalled_by IS NULL",
+        1,
+    )
+    .await;
     let record: Value = within("记下了", async {
         loop {
             let text = std::fs::read_to_string(store(&home).join(format!("admin/{GROUP}.jsonl")))

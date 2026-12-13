@@ -172,12 +172,13 @@ async fn frame_in(
             if let (Event::Group { group, posted }, Some(seen)) = (&event, seen.as_mut()) {
                 seen.note(group.clone(), posted.time);
             }
-            // 刷屏的（施工 Q-5，群管理）：第三条起不交给 im。
-            if let Event::Group { group, posted } = &event
-                && !spamming.seen(group.clone(), posted)
-            {
-                return true;
-            }
+            // 刷屏的（施工 Q-5、I-348，群管理）：第三条起只进聊天记录、不判也不开回合。
+            let event = match event {
+                Event::Group { group, posted } if !spamming.seen(group.clone(), &posted) => {
+                    Event::Backfilled { group, posted }
+                }
+                other => other,
+            };
             return handing.hand(event);
         }
         Frame::Other(kind) => tracing::debug!(target: TARGET, kind, "event ignored"),
