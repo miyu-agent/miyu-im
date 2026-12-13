@@ -32,8 +32,13 @@ fn multiline(text: &str) -> String {
     sanitize_widget_text(text, LONG, true)
 }
 
-/// 一句话的三种语言。
+/// 一句话的三种语言（写死的字，超长的由界面块校验当场拦下）。
 pub(crate) fn t(zh: &str, en: &str, ja: &str) -> Value {
+    json!({"zh": zh, "en": en, "ja": ja})
+}
+
+/// 拼进了名字、数的一句三种语言：每一种照单行洗过、截到 [`SHORT`] 字。
+fn fitted(zh: &str, en: &str, ja: &str) -> Value {
     json!({"zh": line(zh), "en": line(en), "ja": line(ja)})
 }
 
@@ -81,33 +86,33 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
     let title = match (record.action, record.seconds) {
         (Action::Mute, Some(seconds)) => {
             let [zh, en, ja] = lengths(seconds);
-            t(
+            fitted(
                 &format!("禁言 {name} {zh}"),
                 &format!("Muted {name} for {en}"),
                 &format!("{name} を {ja} ミュート"),
             )
         }
-        (Action::Mute, None) => t(
+        (Action::Mute, None) => fitted(
             &format!("禁言 {name}"),
             &format!("Muted {name}"),
             &format!("{name} をミュート"),
         ),
-        (Action::Unmute, _) => t(
+        (Action::Unmute, _) => fitted(
             &format!("解禁 {name}"),
             &format!("Unmuted {name}"),
             &format!("{name} のミュートを解除"),
         ),
-        (Action::Kick, _) if record.block => t(
+        (Action::Kick, _) if record.block => fitted(
             &format!("踢出并拉黑 {name}"),
             &format!("Removed and blocked {name}"),
             &format!("{name} を退出させ再参加を拒否"),
         ),
-        (Action::Kick, _) => t(
+        (Action::Kick, _) => fitted(
             &format!("踢出 {name}"),
             &format!("Removed {name}"),
             &format!("{name} を退出"),
         ),
-        (Action::Join, _) => t(
+        (Action::Join, _) => fitted(
             &format!("入群申请 {name}"),
             &format!("Join request from {name}"),
             &format!("{name} の参加申請"),
@@ -117,7 +122,7 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
         By::Ai => t("AI", "AI", "AI"),
         By::Admin { user, name } => {
             let name = who(name.as_deref(), user.clone());
-            t(
+            fitted(
                 &format!("管理员 {name}"),
                 &format!("Admin {name}"),
                 &format!("管理者 {name}"),
@@ -210,7 +215,7 @@ fn ranking(records: &[Record], period: Period, now: u64, most: usize) -> Value {
                 parts[1].push(format!("removed {} times", tally.kicks));
                 parts[2].push(format!("退出 {} 回", tally.kicks));
             }
-            let detail = t(
+            let detail = fitted(
                 &parts[0].join("；"),
                 &parts[1].join("; "),
                 &parts[2].join("・"),

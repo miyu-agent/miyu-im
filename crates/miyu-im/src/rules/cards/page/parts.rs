@@ -7,7 +7,7 @@ use crate::chat::Id;
 use crate::toolset::{clean, sanitize_widget_text};
 
 /// 界面块单行字段字数上限（同核心 `miyu-config/src/widget.rs`）。
-const SHORT: usize = 200;
+pub(super) const SHORT: usize = 200;
 
 /// 加一项的选项：`all` 里不在 `taken` 的，照号排，最多 [`MAX_OPTIONS`] 个，值是 `prefix` 加号，字是「名字（号）」。
 pub(super) fn choices(all: &[(Id, String)], taken: &[Id], prefix: &str) -> Vec<Value> {
