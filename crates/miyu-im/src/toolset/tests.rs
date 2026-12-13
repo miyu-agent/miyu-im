@@ -75,3 +75,16 @@ fn a_send_reads_text_request_and_files_to_one_chat_or_this_one() {
         assert_eq!(read(bad.clone()), None, "{bad}");
     }
 }
+
+#[test]
+fn clean_strips_control_and_bidi_characters() {
+    assert_eq!(
+        super::clean("xiaopi\u{2067} 666\u{2066}", 64),
+        Some("xiaopi 666".to_string())
+    );
+    assert_eq!(
+        super::clean("a\u{202A}b\u{202E}c\u{2068}d\u{2069}\x00\n\t", 64),
+        Some("abcd".to_string())
+    );
+    assert_eq!(super::clean("\u{2067}\u{2066} \x07", 64), None);
+}

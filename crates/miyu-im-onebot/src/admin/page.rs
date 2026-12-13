@@ -8,7 +8,7 @@
 use miyu_im::chat::Id;
 use serde_json::{Value, json};
 
-use miyu_im::toolset::clock;
+use miyu_im::toolset::{clean, clock, sanitize_widget_text};
 
 use super::groups::{Group, View};
 use super::records::{self, Action, By, MuteState, Record, Verdict};
@@ -17,10 +17,24 @@ use super::sync::spoken;
 
 /// 列几条记录、几个人（施工 I-166 起浮窗也列这么多：页面上能搜、20 条以后「再显示」）。
 pub(crate) const SHOWN: usize = 50;
+/// 界面块单行字段字数上限（同核心 `miyu-config/src/widget.rs`）。
+const SHORT: usize = 200;
+/// 界面块多行字段字数上限（同核心 `miyu-config/src/widget.rs`）。
+const LONG: usize = 2000;
+
+/// 洗一行界面块文字：去控制与改写方向字符，截到 `SHORT` 字。
+fn line(text: &str) -> String {
+    sanitize_widget_text(text, SHORT, false)
+}
+
+/// 洗多行界面块文字：保留 `\n`，去其余控制与改写方向字符，截到 `LONG` 字。
+fn multiline(text: &str) -> String {
+    sanitize_widget_text(text, LONG, true)
+}
 
 /// 一句话的三种语言。
 pub(crate) fn t(zh: &str, en: &str, ja: &str) -> Value {
-    json!({"zh": zh, "en": en, "ja": ja})
+    json!({"zh": line(zh), "en": line(en), "ja": line(ja)})
 }
 
 /// 多久，给人看的三种语言（天、小时、分钟各一段，0 的不写，不到一分钟的照一分钟）：`[中文, 英文, 日文]`。
@@ -45,7 +59,8 @@ fn lengths(seconds: u64) -> [String; 3] {
 
 /// 一个人：名字，没有的写号。
 fn who(name: Option<&str>, user: Id) -> String {
-    name.map_or_else(|| user.to_string(), str::to_string)
+    name.and_then(|name| clean(name, SHORT))
+        .unwrap_or_else(|| line(&user.to_string()))
 }
 
 /// 一条记录是禁言的话现在怎样：`(状态, 字)`；别的是空的（`records::mute_state`）。
@@ -114,13 +129,16 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
         Some(reason) => {
             let mut detail = by.clone();
             for (_, text) in detail.as_object_mut().into_iter().flatten() {
-                *text = json!(format!("{} · {reason}", text.as_str().unwrap_or_default()));
+                *text = json!(line(&format!(
+                    "{} · {reason}",
+                    text.as_str().unwrap_or_default()
+                )));
             }
             detail
         }
         None => by,
     };
-    let mut item = json!({"title": title, "detail": detail, "right": clock(record.at)});
+    let mut item = json!({"title": title, "detail": detail, "right": line(&clock(record.at))});
     // 入群审批（施工 Q-7）：说明是申请人写的，右边是结论。
     if let Some(verdict) = record.verdict {
         let (said, tone) = match verdict {
@@ -129,10 +147,10 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
             Verdict::Hold => (t("留待人工", "Left to a person", "保留"), "warn"),
         };
         if let Some(comment) = &record.comment {
-            item["detail"] = json!(comment);
+            item["detail"] = json!(line(comment));
         }
         item["right"] =
-            json!([{"text": said, "tone": tone}, {"text": clock(record.at), "tone": "dim"}]);
+            json!([{"text": said, "tone": tone}, {"text": line(&clock(record.at)), "tone": "dim"}]);
     }
     // 禁言的状态写在时刻前面，带语气（设计 02 第一节第 5 条：还在禁言中、已解禁、已过期）。
     if let Some((state, said)) = mute_state(records, index, now) {
@@ -143,7 +161,7 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
         };
         item["state"] = json!(state);
         item["right"] =
-            json!([{"text": said, "tone": tone}, {"text": clock(record.at), "tone": "dim"}]);
+            json!([{"text": said, "tone": tone}, {"text": line(&clock(record.at)), "tone": "dim"}]);
     }
     item
 }
@@ -197,9 +215,10 @@ fn ranking(records: &[Record], period: Period, now: u64, most: usize) -> Value {
                 &parts[1].join("; "),
                 &parts[2].join("・"),
             );
-            let mut item = json!({"title": format!("{}. {name}", index + 1), "detail": detail});
+            let mut item =
+                json!({"title": line(&format!("{}. {name}", index + 1)), "detail": detail});
             if let Some(reason) = &tally.reason {
-                item["right"] = json!(reason);
+                item["right"] = json!(line(reason));
             }
             item
         })
@@ -258,7 +277,7 @@ pub(crate) fn panel(
         ], "submit": {"label": t("保存", "Save", "保存"), "call": "admin.spam", "params": {"group": group}}}),
         json!({"type": "heading", "text": t("入群审批", "Join requests", "参加審査")}),
         json!({"type": "form", "id": format!("approval-{group}"), "fields": [
-            {"key": "rule", "label": t("通过条件", "Rule to pass", "承認の条件"), "hint": t("填写可以接受的答案，原样交给 AI 审核；如果群设置了入群问题，问题也会一起交给 AI。不填写时不审核，留给人工处理。", "Write the answers you accept; the AI reviews requests against it as written, with the group's join question. Leave it empty to review by hand.", "受け入れる答えを書きます。AI がそのまま照らし合わせて審査します（グループの参加質問も一緒に）。空なら手動で審査します。"), "control": "textarea", "value": settings.approval.rule}
+            {"key": "rule", "label": t("通过条件", "Rule to pass", "承認の条件"), "hint": t("填写可以接受的答案，原样交给 AI 审核；如果群设置了入群问题，问题也会一起交给 AI。不填写时不审核，留给人工处理。", "Write the answers you accept; the AI reviews requests against it as written, with the group's join question. Leave it empty to review by hand.", "受け入れる答えを書きます。AI がそのまま照らし合わせて審査します（グループの参加質問も一緒に）。空なら手動で審査します。"), "control": "textarea", "value": multiline(&settings.approval.rule)}
         ], "submit": {"label": t("保存", "Save", "保存"), "call": "admin.approval", "params": {"group": group}}}),
         json!({"type": "heading", "text": t("最近的管理记录", "Recent moderation", "最近の管理記録")}),
         view_form(
@@ -336,8 +355,8 @@ pub(crate) fn section(
     blocks.push(json!({"type": "buttons", "items": [{"label": clear, "action": {"call": "admin.clear", "params": {"group": group}}}]}));
     json!({
         "id": group.to_string(),
-        "title": name.map_or_else(|| group.to_string(), str::to_string),
-        "subtitle": group.to_string(),
+        "title": name.and_then(|name| clean(name, SHORT)).unwrap_or_else(|| line(&group.to_string())),
+        "subtitle": line(&group.to_string()),
         "badge": badge,
         "state": state,
         "blocks": blocks,

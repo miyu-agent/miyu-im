@@ -399,7 +399,7 @@ impl Ink<'_> {
             "label": self.word(&format!("field.{key}")),
             "control": control_name(control),
             "value": page_value(key, value),
-            "default": {"text": self.text(|lang| self.words.get("default", lang).replace("{}", &self.shown(key, control, default, lang)))},
+            "default": {"text": self.text(|lang| crate::toolset::sanitize_widget_text(&self.words.get("default", lang).replace("{}", &self.shown(key, control, default, lang)), 200, false))},
         });
         let hint = format!("hint.{key}");
         if self.words.has(&hint) {
@@ -457,13 +457,20 @@ impl Ink<'_> {
             .personas
             .iter()
             .take(MAX_OPTIONS)
-            .map(|(id, name)| json!({"value": id, "label": name}))
+            .map(|(id, name)| {
+                let label = crate::toolset::clean(name, 200)
+                    .unwrap_or_else(|| crate::toolset::sanitize_widget_text(id, 200, false));
+                json!({"value": id, "label": label})
+            })
             .collect();
         if let Some(current) = value.and_then(Value::as_str)
             && !self.known.personas.iter().any(|(id, _)| id == current)
         {
             options.truncate(MAX_OPTIONS - 1);
-            options.push(json!({"value": current, "label": current}));
+            options.push(json!({
+                "value": current,
+                "label": crate::toolset::sanitize_widget_text(current, 200, false)
+            }));
         }
         Value::Array(options)
     }

@@ -4,6 +4,10 @@ use serde_json::{Map, Value, json};
 
 use super::{Control, MAX_OPTIONS};
 use crate::chat::Id;
+use crate::toolset::{clean, sanitize_widget_text};
+
+/// 界面块单行字段字数上限（同核心 `miyu-config/src/widget.rs`）。
+const SHORT: usize = 200;
 
 /// 加一项的选项：`all` 里不在 `taken` 的，照号排，最多 [`MAX_OPTIONS`] 个，值是 `prefix` 加号，字是「名字（号）」。
 pub(super) fn choices(all: &[(Id, String)], taken: &[Id], prefix: &str) -> Vec<Value> {
@@ -11,7 +15,13 @@ pub(super) fn choices(all: &[(Id, String)], taken: &[Id], prefix: &str) -> Vec<V
     left.sort_by(|(left, _), (right, _)| left.cmp(right));
     left.into_iter()
         .take(MAX_OPTIONS)
-        .map(|(id, name)| json!({"value": format!("{prefix}{id}"), "label": format!("{name}（{id}）")}))
+        .map(|(id, name)| {
+            let label = match clean(name, SHORT) {
+                Some(name) => sanitize_widget_text(&format!("{name}（{id}）"), SHORT, false),
+                None => sanitize_widget_text(&id.to_string(), SHORT, false),
+            };
+            json!({"value": format!("{prefix}{id}"), "label": label})
+        })
         .collect()
 }
 
@@ -59,15 +69,14 @@ pub(super) fn control_name(control: Control) -> &'static str {
 pub(super) fn name_of(list: &[(Id, String)], id: &Id) -> Option<String> {
     list.iter()
         .find(|(one, _)| one == id)
-        .map(|(_, name)| name.clone())
-        .filter(|name| !name.is_empty())
+        .and_then(|(_, name)| clean(name, SHORT))
 }
 
 /// 人格编号对应的名字。
 pub(super) fn name_of_persona(list: &[(String, String)], id: &str) -> Option<String> {
     list.iter()
         .find(|(one, _)| one == id)
-        .map(|(_, name)| name.clone())
+        .and_then(|(_, name)| clean(name, SHORT))
 }
 
 /// 一格默认值写给头的样子（`default.value`）：照控件的类型，开关是布尔，下拉要是选项里的值，数字是数，字是字，列表是字的数组

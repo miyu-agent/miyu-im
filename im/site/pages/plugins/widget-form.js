@@ -73,8 +73,40 @@ export function drawForm(part, context) {
   const drafts = (context.state.drafts[part.id] ??= {});
   const box = element('div', 'w-form');
   const failures = new Map();
+  const fields = part.fields || [];
+  // 纯筛选表单（群管理的动作/时段筛选：没有标题和说明、全是下拉）：选完立即提交重绘，不必再点「查看」。
+  const instant = fields.length > 0 && fields.every((field) => !field.label && !field.hint && field.control === 'select');
   const save = element('button', 'btn primary', part.submit?.label || say('plugins-page/save'));
-  for (const field of part.fields || []) {
+  const bottom = element('div', 'row-failed');
+  let busy = false;
+  const submit = async (values) => {
+    if (busy) return;
+    busy = true;
+    save.disabled = true;
+    bottom.textContent = '';
+    for (const failed of failures.values()) failed.textContent = '';
+    let answer;
+    try {
+      answer = await context.call(part.submit.call, { ...(part.submit.params || {}), values });
+    } catch {
+      bottom.textContent = say('failed/save');
+      busy = false;
+      save.disabled = false;
+      return;
+    }
+    if (answer?.saved) {
+      context.state.drafts[part.id] = {};
+      context.refresh();
+      return;
+    }
+    for (const problem of answer?.problems || []) {
+      (failures.get(problem.key) || bottom).textContent = problem.message;
+    }
+    if (answer?.message) bottom.textContent = answer.message;
+    busy = false;
+    save.disabled = false;
+  };
+  for (const field of fields) {
     const failed = element('div', 'row-failed');
     failures.set(field.key, failed);
     // 没写名字的（施工 I-192：群管理的两个筛选）不画名字那一栏，下拉靠左。
@@ -87,6 +119,10 @@ export function drawForm(part, context) {
     const value = field.key in drafts ? drafts[field.key] : field.value;
     // `quiet` 的（标签当场画上了）不重画整张表，只让「保存」露出来。
     const put = (next, quiet) => {
+      if (instant) {
+        submit({ [field.key]: next });
+        return;
+      }
       drafts[field.key] = next;
       if (quiet) foot.hidden = false;
       else context.redraw();
@@ -101,7 +137,6 @@ export function drawForm(part, context) {
     wrap.append(row, failed);
     box.append(wrap);
   }
-  const bottom = element('div', 'row-failed');
   // 「撤销」「保存」在表单右下角，没改的时候不露（设计 11 G6，施工 I-166：原来一直挂着，分不清存的是哪一组）。
   const foot = element('div', 'w-form-foot');
   const undo = element('button', 'btn', say('plugins-page/undo'));
@@ -109,30 +144,8 @@ export function drawForm(part, context) {
     context.state.drafts[part.id] = {};
     context.redraw();
   });
-  foot.hidden = Object.keys(drafts).length === 0;
-  save.addEventListener('click', async () => {
-    save.disabled = true;
-    bottom.textContent = '';
-    for (const failed of failures.values()) failed.textContent = '';
-    let answer;
-    try {
-      answer = await context.call(part.submit.call, { ...(part.submit.params || {}), values: { ...drafts } });
-    } catch {
-      bottom.textContent = say('failed/save');
-      save.disabled = false;
-      return;
-    }
-    if (answer?.saved) {
-      context.state.drafts[part.id] = {};
-      context.refresh();
-      return;
-    }
-    for (const problem of answer?.problems || []) {
-      (failures.get(problem.key) || bottom).textContent = problem.message;
-    }
-    if (answer?.message) bottom.textContent = answer.message;
-    save.disabled = false;
-  });
+  foot.hidden = instant || Object.keys(drafts).length === 0;
+  save.addEventListener('click', () => submit({ ...drafts }));
   foot.append(undo, save);
   box.append(bottom, foot);
   return box;
