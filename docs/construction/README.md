@@ -457,6 +457,7 @@
 | I-346 | 群管理入群审批不再设 300 token 输出上限：`crates/miyu-im-onebot/src/admin/approval.rs` 硬编码的 `max_tokens: 300` 会截断带思考的判断模型，导致两次都读不出 JSON 而静默退回留待人工；去掉 `max_tokens`（同判官 I-16），解析失败时打 `WARN` 日志，并补回归测试 | 见 `git log --grep I-346` |
 | I-347 | 修复界面块控制/双向控制字符导致页面报错并优化群管理筛选交互：`miyu_im::toolset::clean` 与新增的 `sanitize_widget_text` 同步剥离 `char::is_control()` 与 Unicode bidi 字符（`\u{202A}..=\u{202E}`、`\u{2066}..=\u{2069}`），`admin/page.rs` 与 `rules/cards/page` 在界面块渲染边界对单行（≤200 字）与多行 `approval.rule`（保留 `\n`、≤2000 字）兜底清洗与截断，老 `.jsonl` 脏数据可直接渲染；`im/site/pages/plugins/widget-form.js` 对纯无标题下拉筛选表单（群管理动作/排行筛选）改为选择后立即提交刷新，免去二次点击「查看」 | 见 `git log --grep I-347` |
 | I-348 | 刷屏触发的消息（第 3 条起）照常记进聊天记录、不判也不开回合：`miyu-im-onebot/src/listen/connection.rs` 不再在驱动层直接丢弃 `!spamming.seen(...)` 的群消息，而是转为 `Event::Backfilled` 走只记录通路，保证 `records.db` 中消息完整且撤回事件能正常标记到对应消息，同时维持不触发判官与 AI 回合（fixes #288）；补齐 `admin_spam` 集成测试覆盖 `records.db` 与撤回标记 | 见 `git log --grep I-348` |
+| I-349 | 核心钉换到正式版 2026.12.1（`aa888853`，12-14 发）：rc.1 以后核心多了 VL-2（没关起来的场所会话里没人开口的回合仍算主人）、VL-3（声明了 sessions 的平台上还没对话过的场所会话不进会话列表）、视图流带 `parent`；清单下限照旧 2026.12.1 | 见 `git log --grep I-349` |
 | I-301 | 发言排行答哪几天、全群合计、每天几条，`days` 认 1 到 30，说明改成「合计、每天、前几名」（12-06 主群问「最近 15 天每天多少条」她答不上、被追问又认错对的数）；回放 A/B 交项目主人看过 | 见 `git log --grep I-301` |
 | LW-IM-10 | 放页缓存的测试在 `shrink()` 回来以后等写的线程写完再数（它最多等 1 秒、等不到就先回来，慢机器上 300 条还没写完）；另加一条锁住库时放页缓存的测试；产品代码不动；施工单 `LW-IM-10-放页缓存的测试等写完.md` | 见 `git log --grep LW-IM-10` |
 | I-171 | 会话卡片关了回复，管理员叫她也只记下（原来管理员在哪都豁免，项目主人 11-06 定关了谁都不回）；命令照旧；施工单 `I-171-关了回复管理员也不回.md` | 见 `git log --grep I-171` |
