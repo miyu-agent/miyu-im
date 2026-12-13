@@ -155,14 +155,27 @@ impl Blobs {
     }
 }
 
-/// 洗一个名字：去掉控制字符，截到 `most` 个字符（不截断一个字）；去掉首尾空白是空的交回空的。
+/// 界面块和名字都不收的字符：控制字符、Unicode 改写方向字符（同核心 `miyu-config/src/widget.rs`）。
+fn disallowed(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// 洗一个名字：去掉控制字符和改写方向字符，截到 `most` 个字符（不截断一个字）；去掉首尾空白是空的交回空的。
 pub fn clean(name: &str, most: usize) -> Option<String> {
     let cleaned: String = name
         .chars()
-        .filter(|char| !char.is_control())
+        .filter(|c| !disallowed(*c))
         .take(most)
         .collect();
     (!cleaned.trim().is_empty()).then_some(cleaned)
+}
+
+/// 洗一段给界面块用的字：去掉控制字符（`lines` 为真时保留 `\n`）和改写方向字符，截到 `most` 个字符。
+pub fn sanitize_widget_text(text: &str, most: usize, lines: bool) -> String {
+    text.chars()
+        .filter(|c| (lines && *c == '\n') || !disallowed(*c))
+        .take(most)
+        .collect()
 }
 
 /// 一件工具：名字、访问类别、给哪种会话（`providers.md` 的 `venues`：`private`、`group`）。

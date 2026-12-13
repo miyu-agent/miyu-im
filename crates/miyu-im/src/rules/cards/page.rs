@@ -11,12 +11,14 @@ use serde_json::{Map, Value, json};
 
 use super::Cards;
 use crate::chat::Id;
+use crate::toolset::{clean, sanitize_widget_text};
 
 mod parts;
 mod words;
 
 use parts::{
-    bare, choices, control_name, default_value, name_of, name_of_persona, page_value, to_object,
+    SHORT, bare, choices, control_name, default_value, name_of, name_of_persona, page_value,
+    to_object,
 };
 pub use words::Words;
 
@@ -399,7 +401,7 @@ impl Ink<'_> {
             "label": self.word(&format!("field.{key}")),
             "control": control_name(control),
             "value": page_value(key, value),
-            "default": {"text": self.text(|lang| self.words.get("default", lang).replace("{}", &self.shown(key, control, default, lang)))},
+            "default": {"text": self.text(|lang| sanitize_widget_text(&self.words.get("default", lang).replace("{}", &self.shown(key, control, default, lang)), SHORT, false))},
         });
         let hint = format!("hint.{key}");
         if self.words.has(&hint) {
@@ -457,13 +459,20 @@ impl Ink<'_> {
             .personas
             .iter()
             .take(MAX_OPTIONS)
-            .map(|(id, name)| json!({"value": id, "label": name}))
+            .map(|(id, name)| {
+                let label =
+                    clean(name, SHORT).unwrap_or_else(|| sanitize_widget_text(id, SHORT, false));
+                json!({"value": id, "label": label})
+            })
             .collect();
         if let Some(current) = value.and_then(Value::as_str)
             && !self.known.personas.iter().any(|(id, _)| id == current)
         {
             options.truncate(MAX_OPTIONS - 1);
-            options.push(json!({"value": current, "label": current}));
+            options.push(json!({
+                "value": current,
+                "label": sanitize_widget_text(current, SHORT, false)
+            }));
         }
         Value::Array(options)
     }

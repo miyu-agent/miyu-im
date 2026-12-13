@@ -251,3 +251,71 @@ fn a_mute_overridden_by_a_later_one_is_not_shown_as_on() {
     let raw = json!([events(&both, "mute", NOW, 10)]);
     assert_eq!(check(WidgetPlace::Page, &[], &raw), Ok(()), "{raw}");
 }
+
+#[test]
+fn dirty_control_bidi_and_overlong_text_still_passes_widget_check() {
+    let long_name = format!("xiaopi\u{2067} 666\u{2066}\x07\n{}", "名".repeat(250));
+    let long_reason = format!("原因\u{202E}abc\r\n{}", "理".repeat(250));
+    let long_comment = format!("申请\u{2066}说明\u{2069}\t{}", "答".repeat(250));
+    let dirty_records = vec![
+        Record {
+            at: NOW - 100,
+            action: Action::Mute,
+            user: Id::from(7),
+            name: Some(long_name.clone()),
+            by: By::Admin {
+                user: Id::from(1),
+                name: Some(format!("管\u{2067}理\x00{}", "员".repeat(210))),
+            },
+            seconds: Some(600),
+            reason: Some(long_reason),
+            block: false,
+            verdict: None,
+            comment: None,
+        },
+        Record {
+            at: NOW - 50,
+            action: Action::Join,
+            user: Id::from(8),
+            name: Some("xiaopi\u{2067} 666\u{2066}".to_string()),
+            by: By::Ai,
+            seconds: None,
+            reason: None,
+            block: false,
+            verdict: Some(Verdict::Hold),
+            comment: Some(long_comment),
+        },
+    ];
+    let mut settings = Group::default();
+    settings.approval.rule = format!("第一行\u{2067}\n第二行\x00{}", "规".repeat(2100));
+
+    let page = panel(Id::from(31), &settings, &dirty_records, true, NOW);
+    assert_eq!(check(WidgetPlace::Page, &[], &page), Ok(()), "{page}");
+
+    let rule_value = page
+        .as_array()
+        .and_then(|blocks| {
+            blocks.iter().find_map(|block| {
+                block["fields"].as_array().and_then(|fields| {
+                    fields
+                        .iter()
+                        .find(|field| field["key"] == "rule")
+                        .and_then(|field| field["value"].as_str())
+                })
+            })
+        })
+        .expect("有通过条件");
+    assert!(rule_value.starts_with("第一行\n第二行"), "{rule_value}");
+    assert!(rule_value.chars().count() <= 2000);
+
+    let dirty_group_name = format!("群\u{2067}名\u{2066}\n{}", "字".repeat(250));
+    let whole = json!([{"type": "sections", "items": [
+        section(
+            (Id::from(31), Some(&dirty_group_name)),
+            Some(true),
+            (&settings, &dirty_records),
+            (true, NOW),
+        ),
+    ]}]);
+    assert_eq!(check(WidgetPlace::Page, &[], &whole), Ok(()), "{whole}");
+}

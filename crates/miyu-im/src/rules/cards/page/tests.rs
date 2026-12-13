@@ -317,3 +317,52 @@ fn both_kinds_of_card_have_the_final_only_toggle() {
         Value::Null
     );
 }
+
+#[test]
+fn dirty_names_in_cards_pages_still_pass_widget_check() {
+    use miyu_client::widgets::{WidgetPlace, check};
+
+    let dirty = Known {
+        groups: vec![
+            (
+                Id::from(7),
+                format!("群\u{2067}A\u{2066}\x07{}", "长".repeat(250)),
+            ),
+            (Id::from(8), format!("群\u{202E}B\n{}", "名".repeat(250))),
+        ],
+        friends: vec![
+            (
+                Id::from(9),
+                format!("xiaopi\u{2067} 666\u{2066}\t{}", "友".repeat(250)),
+            ),
+            (
+                Id::from(10),
+                format!("友\u{2068}B\u{2069}\r{}", "昵".repeat(250)),
+            ),
+        ],
+        personas: vec![(
+            "miyu".into(),
+            format!("Miyu\u{2067}\x00{}", "格".repeat(250)),
+        )],
+        whitelist: vec![Id::from(9)],
+        defaults: json!({
+            "other_groups": {},
+            "other_privates": {},
+            "groups": {"7": {"persona": {"value": "miyu", "from": "system"}}},
+            "privates": {}
+        }),
+    };
+    let set = cards(json!({"groups": [{"id": 7}], "privates": [{"id": 9}]}));
+    let gpage = groups_page(&set, &dirty, &words(), "zh");
+    assert_eq!(
+        check(WidgetPlace::Page, &[GROUPS, FRIENDS], &gpage),
+        Ok(()),
+        "{gpage}"
+    );
+    let fpage = friends_page(&set, &dirty, &words(), "zh");
+    assert_eq!(
+        check(WidgetPlace::Page, &[GROUPS, FRIENDS], &fpage),
+        Ok(()),
+        "{fpage}"
+    );
+}
