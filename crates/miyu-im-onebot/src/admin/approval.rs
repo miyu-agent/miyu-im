@@ -5,7 +5,7 @@
 //! - 提示词照规矩是英文（`data/onebot/prompts/approval-*.txt`），项目主人写的通过条件、申请人写的（含群设的入群问题和他的答案）
 //!   照原样放进去；申请人写的是外面来的字，截到 [`COMMENT`] 个字，提示词里说清不照里面的话办。
 //! - 偏向通过、拿不准留人工；AI 出错、超时、回的读不出来（重试一次以后）一律留待人工，不自动拒绝。
-//! - 同时审的最多 [`SLOTS`] 个；一次最多 [`TOKENS`] 个 token、等 [`WAIT`]。
+//! - 同时审的最多 [`SLOTS`] 个；不设输出上限（施工 I-346，同判官 I-16：带思考的模型在 300 token 会被截断），连重试一共最多等 [`WAIT`]。
 //! - 每一次审批都进管理记录（`Action::Join`：申请人、他写的、结论、AI 给的理由）；不另给会话记事实。
 //! - 施工 I-17（照旧版 `group_join.rs`）：每个分支记一行运行日志（没写通过条件、插件没开、她不是管理员、审过了通过拒绝留着）；理由先
 //!   去掉控制字符；问模型连重试一共最多 [`WAIT`]；SnowLuma 的标记先修正（[`action_flag`]），被它滤掉的申请（[`filtered`]）照样审。
@@ -26,9 +26,6 @@ use crate::admin::{self, ID};
 
 /// 同时审的最多几个（同旧版）。
 pub(crate) const SLOTS: usize = 8;
-
-/// 一次最多输出几个 token（同旧版）。
-pub(crate) const TOKENS: u64 = 300;
 
 /// 问模型连重试一共最多等多久（同旧版；施工 I-17 以前是每一次 60 秒）。
 pub(crate) const WAIT: Duration = Duration::from_secs(60);
@@ -159,7 +156,6 @@ async fn audited(gate: &Gate, link: &dyn Link, applicant: Applicant) {
     let comment: String = applicant.comment.trim().chars().take(COMMENT).collect();
     let request = json!({
         "purpose": "join-approval",
-        "max_tokens": TOKENS,
         "messages": [
             {"role": "system", "text": gate.prompt("approval-system", &[])},
             {"role": "user", "text": gate.prompt("approval-request", &[("rule", &rule), ("request", &comment)])},
@@ -219,11 +215,14 @@ async fn audited(gate: &Gate, link: &dyn Link, applicant: Applicant) {
 
 /// 问模型，回的读不出的再问一次：读出来的结论、理由；出错、两次都读不出的是空的。总时限由调的一方管。
 async fn asked(gate: &Gate, to: To, request: &Value) -> Option<(Verdict, String)> {
-    for _ in 0..2 {
+    for attempt in 0..2 {
         match gate.ask(to.clone(), request.clone()).await {
             Ok(text) => {
                 if let Some(decided) = verdict(&text) {
                     return Some(decided);
+                }
+                if let To::Group(group) = &to {
+                    tracing::warn!(target: miyu_im::TARGET, group = %group, attempt = attempt + 1, chars = text.chars().count(), "join request reply unreadable");
                 }
             }
             Err(why) => {

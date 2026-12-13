@@ -68,11 +68,17 @@ async fn requests_are_approved_rejected_or_held_and_recorded() {
         json!({"flag": "f1", "sub_type": "add", "approve": true})
     );
     // 问模型的照规矩：提示词英文，通过条件、申请人写的照原样放进去。
-    let asked = judge::asked(&server, 0).to_string();
+    let first = judge::asked(&server, 0);
+    let asked = first.to_string();
     assert!(asked.contains("暗号是芝麻开门"), "{asked}");
     assert!(
         asked.contains("join-approval") || asked.contains("You review requests"),
         "{asked}"
+    );
+    // 入群审批不设输出上限（施工 I-346，同判官 I-16）：带思考的模型在 300 token 会被截断。
+    assert!(
+        first["max_tokens"] != 300 && first["max_completion_tokens"] != 300,
+        "{first}"
     );
     applies(&napcat, 50002, "问题：暗号\n答案：随便", "f2");
     let rejected = next_platform(&mut napcat).await;
@@ -107,6 +113,11 @@ async fn requests_are_approved_rejected_or_held_and_recorded() {
         "记录一条一行"
     );
     assert_eq!(server.received().len(), 4, "读不出来的重试了一次");
+    let log = run_log(&home.root);
+    assert!(
+        log.contains("join request reply unreadable"),
+        "读不出的回答记运行日志：{log}"
+    );
     no_platform(&mut napcat);
     stopped(home).await;
 }
