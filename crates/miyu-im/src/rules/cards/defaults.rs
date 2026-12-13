@@ -37,6 +37,7 @@ pub fn group(applied: &Applied) -> Value {
     set.insert("on".into(), on);
     for key in [
         "persona",
+        "model",
         "preset",
         "extra_prompt",
         "keywords",
@@ -60,6 +61,7 @@ pub fn private(applied: &Applied) -> Value {
     let mut set = Map::new();
     for key in [
         "persona",
+        "model",
         "preset",
         "extra_prompt",
         "show_ids",
@@ -129,3 +131,6 @@ fn layer(source: Source) -> &'static str {
         Source::System => "system",
     }
 }
+
+#[cfg(test)]
+mod tests;
