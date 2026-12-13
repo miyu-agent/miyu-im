@@ -11,7 +11,7 @@
 
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::toolset::{Call, HistoryQuery, NAME, Planned, clean, clock, msg_id};
 
@@ -147,7 +147,8 @@ fn answered(call: &Call, found: &[Value], everywhere: bool) -> Value {
         let tail = call.answers.text("history-more", &[("msg", oldest)]);
         text.push_str(&format!("{}\n", tail.trim_end()));
     }
-    json!({"blocks": [{"type": "text", "text": text}], "error": false})
+    let said = call.answers.said("history", &[("count", count.as_str())]);
+    call.answers.result(text, false, said.as_ref())
 }
 
 /// 一条一行（纯逻辑）：`2026-10-20 14:03 小明 (40001) msg=123: 今晚打团本吗 [image] (reply to msg=99) (recalled)`；`me` 是她自己的

@@ -101,5 +101,20 @@ async fn she_reacts_to_and_recalls_messages_in_the_group() {
             tg_sentence("not-found")
         ]
     );
+    // 给人看的那一句（施工 I-344）：核心照包的英文那一份查过才记。
+    let humans: Vec<serde_json::Value> = of_kind(&events, "tool.result")
+        .iter()
+        .map(|result| result["body"]["human"].clone())
+        .collect();
+    let key = |name: &str| json!({"key": format!("software/im/{name}")});
+    assert_eq!(
+        humans,
+        [
+            key("reacted"),
+            key("recalled"),
+            key("no-quote"),
+            key("not-found")
+        ]
+    );
     home.stop_extensions().await;
 }

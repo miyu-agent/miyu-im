@@ -9,7 +9,7 @@
 use serde_json::Value;
 
 use super::Route;
-use crate::chat::{Friend, Group, Id, Platform};
+use crate::chat::{Friend, Group, Id, Platform, To};
 
 /// 答的话里最多列几个认得的。
 const SHOWN: usize = 20;
@@ -140,6 +140,25 @@ fn find(choices: &[Choice], asked: &str) -> Found {
     }
 }
 
+/// 场所 `to` 给人看的名字（施工 I-344：「已发送到 X」「已转交给 X」）：群照连接 `link` 报的群（Discord 的频道写成「服务器 #频道」），
+/// 人照好友、见过的人；问不到、没有名字的写号。
+pub(super) async fn label(link: &dyn crate::chat::Link, to: &To) -> String {
+    let (id, choices) = match to {
+        To::Group(group) => (
+            group,
+            group_choices(&link.groups().await.unwrap_or_default()),
+        ),
+        To::Private(user) => (
+            user,
+            friend_choices(&link.friends().await.unwrap_or_default()),
+        ),
+    };
+    choices
+        .into_iter()
+        .find(|choice| choice.id == *id)
+        .map_or_else(|| id.to_string(), |choice| choice.shown)
+}
+
 impl Route {
     /// 参数 `args` 里写成名字的群、人换成号（模块的说明）：平台 `platform`，照号 `bot` 的连接问（空的照这个平台连着的头一个）。
     /// 都认出来了（或者本来就是号）交回空的；有一格认不出的交回 `(参数名, 写的名字, 找的结果)`，`args` 不动。
@@ -186,7 +205,7 @@ impl Route {
     }
 
     /// 平台 `platform` 上号 `bot` 的连接；没给号的照这个平台连着的头一个。
-    fn link_for(
+    pub(super) fn link_for(
         &self,
         platform: Platform,
         bot: Option<&Id>,

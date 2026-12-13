@@ -11,7 +11,7 @@ use std::path::Path;
 
 use miyu_chat::{Problem, Source};
 use miyu_client::settings::problem::Code;
-use miyu_client::texts::Human;
+use miyu_client::texts::{Human, Subject};
 
 use super::files;
 
@@ -26,8 +26,8 @@ const KEYS: &str = "software/im";
 pub(super) struct Face {
     /// 语言到名字。
     pub(super) names: BTreeMap<String, String>,
-    /// 名字后面跟哪一个参数的值：照语言的先后，第一份写了的那一个。
-    pub(super) subject: Option<String>,
+    /// 名字后面跟哪几个参数的值（取第一个有值的，核心 PK-H1）：照语言的先后，第一份写了的那一个。
+    pub(super) subject: Option<Subject>,
 }
 
 /// 每件工具给人看的样子：工具名到 [`Face`]。

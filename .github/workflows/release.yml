@@ -56,7 +56,7 @@ jobs:
         cp "target/release/miyu-im$exe" dist/im/bin/
         cp LICENSE THIRD-PARTY-LICENSES.txt dist/im/
         # 结构不对就不打：清单、im 自己的页面、数据、程序、许可证都要在。
-        for need in package.toml site/index.html data/bridge.json "bin/miyu-im$exe" LICENSE THIRD-PARTY-LICENSES.txt; do
+        for need in package.toml site/index.html data/bridge.json human/en.json "bin/miyu-im$exe" LICENSE THIRD-PARTY-LICENSES.txt; do
           [ -f "dist/im/$need" ] || { echo "包里少了 im/$need"; exit 1; }
         done
 

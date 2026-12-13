@@ -7,7 +7,7 @@
 //! 每一行的样子在这里拼（同群成员列表）：时刻照本机的时区，人写「名字 (号)」，没有名字的写号；她自己做的写 `you`。头一行照模板，
 //! 一行一条接在后面（模板换字会转义字段里的换行），名字、理由先洗掉控制字符：伪造不出别的行。
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use miyu_im::chat::{Id, To};
 use miyu_im::toolset::{Call, NAME, Planned, clean, clock};
@@ -161,19 +161,22 @@ fn answered(call: &Call, query: Query, kept: &[Record], now: u64) -> Value {
     if lines.is_empty() {
         return call.answers.say("log-empty", &[], false);
     }
-    let head = match view {
+    let (head, said) = match view {
         View::Events => {
             let (shown, total) = (lines.len().to_string(), wanted.len().to_string());
             let fields = [("shown", shown.as_str()), ("total", &total)];
-            call.answers.text("log-events", &fields)
+            let said = call.answers.said("log-events", &fields);
+            (call.answers.text("log-events", &fields), said)
         }
-        View::Ranking(period) => call
-            .answers
-            .text("log-ranking", &[("period", period.name())]),
+        View::Ranking(period) => {
+            let fields = [("period", period.name())];
+            let said = call.answers.said("log-ranking", &fields);
+            (call.answers.text("log-ranking", &fields), said)
+        }
     };
     // 模板换字会把字段里的换行转义掉：一行一条接在头一行后面，行里外面来的字（名字、理由）先洗掉控制字符。
     let text = format!("{}\n{}\n", head.trim_end(), lines.join("\n"));
-    json!({"blocks": [{"type": "text", "text": text}], "error": false})
+    call.answers.result(text, false, said.as_ref())
 }
 
 /// 一个人：「名字 (号)」，没有名字的（洗完空了的）写号。

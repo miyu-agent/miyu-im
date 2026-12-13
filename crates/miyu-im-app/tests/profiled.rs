@@ -3,8 +3,8 @@
 //! 认不出，核心照属主挑）写 `profile: true`；白名单成员的私聊、群不写这一格（不写，不是写假）。
 //!
 //! - 进程里的桥（转接记下 `venue.session` 的参数）：终端管理员的私聊带，白名单成员的、群的不带这一格。
-//! - 真核心拉起真桥：个人设置写了 `profile.name`、`profile.about`，终端管理员私聊发一句，模型收到的 system 里有那一块；白名单
-//!   成员的私聊没有。
+//! - 真核心拉起真桥：个人设置写了 `profile.name`、`profile.about`，终端管理员私聊发一句，模型收到的第一条消息开头有那一块
+//!   （核心 SF-2 起不在 system 里）；白名单成员的私聊没有。
 
 use serde_json::{Value, json};
 
@@ -121,21 +121,26 @@ async fn the_admins_private_chat_knows_the_profile_and_the_whitelisted_one_does_
     assert_eq!(private_reply(&mut napcat, JIE).await, "在");
     napcat.send(private_frame(ADMIN, 2, json!([plain("在吗")])));
     assert_eq!(private_reply(&mut napcat, ADMIN).await, "嗯");
-    let systems: Vec<String> = script
-        .requests()
-        .iter()
-        .map(|(_, request)| request.system.clone())
-        .collect();
-    assert_eq!(systems.len(), 2, "{systems:?}");
+    // 核心 SF-2 起「关于你」不在 system 里，是第一轮第一条消息开头的事实。
+    let requests = script.requests();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    let first = |at: usize| -> String {
+        let request = serde_json::to_value(&requests[at].1).expect("写得成");
+        request["messages"][0]["blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|block| block["text"].as_str())
+            .collect()
+    };
+    for (_, request) in &requests {
+        assert!(!request.system.contains("<user>"), "{}", request.system);
+    }
     assert!(
-        !systems[0].contains("<user>"),
+        !first(0).contains("<user>"),
         "白名单成员的私聊不带：{}",
-        systems[0]
+        first(0)
     );
-    assert!(
-        systems[1].contains(BLOCK),
-        "终端管理员的私聊带：{}",
-        systems[1]
-    );
+    assert!(first(1).contains(BLOCK), "终端管理员的私聊带：{}", first(1));
     stopped(home).await;
 }
