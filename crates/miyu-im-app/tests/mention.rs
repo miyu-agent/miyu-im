@@ -88,3 +88,51 @@ async fn a_mention_she_did_not_use_does_not_carry_over() {
     assert!(!ats(&next).contains(&"40001".to_string()), "{next:?}");
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn her_next_words_can_mention_everyone_in_the_group() {
+    let lines = Lines::new([
+        Line::uses("", "qq_mention", r#"{"all":true}"#),
+        Line::says("全体注意"),
+        Line::uses("", "qq_mention", r#"{"users":["all"]}"#),
+        Line::says("再说一遍"),
+        Line::uses("", "qq_mention", r#"{"all":true,"users":[40001]}"#),
+        Line::says("重点看这里"),
+        Line::uses("", "qq_mention", r#"{"all":true,"users":[59999]}"#),
+        Line::says("不带全体"),
+    ]);
+    let (home, mut napcat) = up(&lines).await;
+    // 1. all: true -> @全体成员。
+    let words = json!([at(BOT), plain(" 通知一下大家")]);
+    says(&home, &napcat, (ADMIN, "member"), 201, words).await;
+    let first = next_message(&mut napcat).await;
+    assert_eq!(ats(&first), ["all"], "{first:?}");
+    assert_eq!(first.last().expect("有字")["data"]["text"], "全体注意");
+    assert_eq!(ended(&home, 1).await, done("mentioned", &[("who", "all")]));
+    // 2. users: ["all"] -> 同样 @全体成员。
+    let words = json!([at(BOT), plain(" 再通知一次")]);
+    says(&home, &napcat, (ADMIN, "member"), 202, words).await;
+    let second = next_message(&mut napcat).await;
+    assert_eq!(ats(&second), ["all"], "{second:?}");
+    assert_eq!(second.last().expect("有字")["data"]["text"], "再说一遍");
+    assert_eq!(ended(&home, 2).await, done("mentioned", &[("who", "all")]));
+    // 3. all: true 且同时带群成员 -> 先 @全体成员 再 @ 成员。
+    let words = json!([at(BOT), plain(" 通知大家顺便叫小明")]);
+    says(&home, &napcat, (ADMIN, "member"), 203, words).await;
+    let third = next_message(&mut napcat).await;
+    assert_eq!(ats(&third), ["all", "40001"], "{third:?}");
+    assert_eq!(
+        ended(&home, 3).await,
+        done("mentioned", &[("who", "all, 小明")])
+    );
+    // 4. all: true 但带了不在群里的号 -> 整次不记，也不带 @全体成员。
+    let words = json!([at(BOT), plain(" 叫不存在的人")]);
+    says(&home, &napcat, (ADMIN, "member"), 204, words).await;
+    let fourth = next_message(&mut napcat).await;
+    assert!(!ats(&fourth).contains(&"all".to_string()), "{fourth:?}");
+    assert_eq!(
+        ended(&home, 4).await,
+        refused("not-members", &[("who", "59999")])
+    );
+    stopped(home).await;
+}
