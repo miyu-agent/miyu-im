@@ -187,9 +187,9 @@ fn her_old_messages_stay_hers_and_old_recalls_change_nothing() {
     // 她发过的编号不丢：引用她很早的一句照样认得出是她的。
     assert!(kept.mine("her-1"));
     assert_eq!(kept.mine("her-1"), whole.mine("her-1"));
-    // 撤回丢出窗口的一条：窗口里认不出（路由什么都不做）；一条都不丢时认得出，但「这一轮只在回它」也是假，路由同样什么都不做。
-    assert_eq!(kept.withdrawn("m2"), None);
-    assert_eq!(whole.withdrawn("m2"), Some((102, false)));
+    // 撤回丢出窗口的一条：窗口里认不出（路由什么都不做）；一条都不丢时认得出。
+    assert_eq!(kept.recalled("m2"), None);
+    assert_eq!(whole.recalled("m2").map(|recalled| recalled.seq), Some(102));
     // 窗口里的照旧认得出。
-    assert_eq!(kept.withdrawn("m9"), whole.withdrawn("m9"));
+    assert_eq!(kept.recalled("m9"), whole.recalled("m9"));
 }

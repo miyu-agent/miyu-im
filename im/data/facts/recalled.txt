@@ -1,0 +1,1 @@
+<recalled by="{who}">This message was recalled. Do not reply to it: {text}</recalled>
