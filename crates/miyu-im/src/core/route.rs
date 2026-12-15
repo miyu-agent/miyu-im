@@ -254,6 +254,8 @@ pub(crate) struct Route {
     impostors: Noted,
     /// 私聊最近几条人话、在跑的一轮在回哪几条（施工 I-353，`recall`）：撤回时认是哪一条。
     privates: recall::Privates,
+    /// 赶在那一条、那一轮推到以前到的撤回（施工 I-353 补，`recall`）：再推来时再撤。
+    pending_recalls: recall::Pending,
     /// 她指定下一句 @ 谁、引用哪条（施工 O-55、I-31，`aims`）。
     aims: Aims,
     /// 禁言时判了要回的，按群会话排着（施工 O-50，`deferred`）。
@@ -373,6 +375,7 @@ impl Route {
             context_refused: policy::context::Refused::default(),
             impostors: Noted::default(),
             privates: recall::Privates::default(),
+            pending_recalls: recall::Pending::default(),
             aims: Aims::default(),
             deferred: HashMap::new(),
             mute_window: asking.mute_window,

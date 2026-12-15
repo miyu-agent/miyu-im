@@ -10,11 +10,12 @@
 //!   投影算（`projection/recalled.rs`）。
 //! - 私聊：先退回（`session.withdraw`，还没听到的退得回，这一轮照常跑）；退不回的，这一轮只在回它就打断，再记一块事实。私聊
 //!   没有投影，最近几条和在跑的一轮在回哪几条另记（`private.rs`）。
+//! - 撤回赶在那一条、那一轮推到桥以前到的，当场撤不成：留一会儿，这个会话再推来人话、开了一轮、并进一轮时再撤（`pending.rs`）。
 
 use std::collections::BTreeMap;
 
 use miyu_chat::VenueKind;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::Route;
 use super::session::Place;
@@ -23,6 +24,7 @@ use crate::chat::{Platform, Recall};
 use crate::core::{Gone, reason};
 use crate::toolset::{NAME, clean};
 
+pub(super) use pending::Pending;
 pub(super) use private::Privates;
 
 /// 撤回提醒那一块事实的 `kind`。
@@ -91,20 +93,39 @@ impl Route {
             }
         }
         let message = message.to_string();
-        match recall.group {
-            Some(_) => self.withdraw(&session, &message).await,
-            None => self.withdraw_private(&session, &message).await,
+        let done = match recall.group {
+            Some(_) => self.withdraw(&session, &message).await?,
+            None => self.withdraw_private(&session, &message).await?,
+        };
+        if !done {
+            self.pending_recalls.keep(&session, &message);
         }
+        Ok(())
     }
 
-    /// 群会话 `session` 里平台编号是 `msg` 的那一条被撤回了：不再回它（模块的说明）。
-    async fn withdraw(&mut self, session: &str, msg: &str) -> Result<(), Gone> {
+    /// 群主线或者私聊会话 `session` 推来的 `event` 收下以后：留着的撤回到了该再撤的，再撤一次，撤成了忘掉（`pending.rs`）。
+    pub(super) async fn recall_again(&mut self, session: &str, event: &Value) -> Result<(), Gone> {
+        for msg in self.pending_recalls.due(session, event) {
+            let done = match self.groups.contains_key(session) {
+                true => self.withdraw(session, &msg).await?,
+                false => self.withdraw_private(session, &msg).await?,
+            };
+            if done {
+                self.pending_recalls.done(session, &msg);
+            }
+        }
+        Ok(())
+    }
+
+    /// 群会话 `session` 里平台编号是 `msg` 的那一条被撤回了：不再回它（模块的说明）。交回做了什么没有：桥还不知道这一条、或者
+    /// 它开的那一轮的，什么都做不了。
+    async fn withdraw(&mut self, session: &str, msg: &str) -> Result<bool, Gone> {
         let Some(recalled) = self
             .groups
             .get(session)
             .and_then(|group| group.recalled(msg))
         else {
-            return Ok(());
+            return Ok(false);
         };
         let seq = recalled.seq;
         let judging = self.judges.cancel(session, seq).is_some();
@@ -119,20 +140,21 @@ impl Route {
             self.note_recall(line, msg, (&recalled.who, &recalled.text))
                 .await?;
         }
-        Ok(())
+        Ok(judging || queued > 0 || !recalled.stop.is_empty() || !recalled.note.is_empty())
     }
 
     /// 私聊会话 `session` 里平台编号是 `msg` 的那一条被撤回了：退得回的退回，退不回的照这一轮是不是只在回它打断，再记事实。
-    async fn withdraw_private(&mut self, session: &str, msg: &str) -> Result<(), Gone> {
+    /// 交回做了没有：桥还没听到这一条的做不了。
+    async fn withdraw_private(&mut self, session: &str, msg: &str) -> Result<bool, Gone> {
         let Some(recalled) = self.privates.recalled(session, msg) else {
-            return Ok(());
+            return Ok(false);
         };
         let params = json!({"session": session, "message": recalled.seq});
         let reply = self.core.call("session.withdraw", params).await?;
         match reason(&reply) {
             None => {
                 tracing::info!(target: TARGET, session, message = msg, "recalled before heard, withdrawn");
-                return Ok(());
+                return Ok(true);
             }
             Some(reason) => {
                 tracing::debug!(target: TARGET, session, message = msg, reason, "not withdrawn");
@@ -142,7 +164,8 @@ impl Route {
             self.stop_for_recall(session, msg).await?;
         }
         self.note_recall(session, msg, (&recalled.who, &recalled.text))
-            .await
+            .await?;
+        Ok(true)
     }
 
     /// 线 `line`（主线、支线、私聊会话）这一轮只在回撤回了的 `msg`：打断，排着队的留着。
@@ -194,4 +217,5 @@ impl Route {
     }
 }
 
+mod pending;
 mod private;

@@ -209,8 +209,10 @@ impl Route {
                     let lane = lane.to_string();
                     self.lane_heard(session, &lane, &pushed).await?;
                 }
-                None => {}
+                None => continue,
             }
+            self.recall_again(session, &pushed["params"]["event"])
+                .await?;
         }
         Ok(())
     }
