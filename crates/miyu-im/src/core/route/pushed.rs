@@ -93,13 +93,16 @@ impl Route {
         // 支线推来的走支线那条路，不当成私聊（施工 O-36，`lanes`）。
         if let Some(main) = self.main_of_lane(session) {
             let lane = session.to_string();
-            return self.lane_heard(&main, &lane, &pushed).await;
+            self.lane_heard(&main, &lane, &pushed).await?;
+            return self.recall_again(&main, &pushed["params"]["event"]).await;
         }
         let group = self.groups.get(session).map(Projection::last);
         match (pushed["method"].as_str(), group) {
             (Some("event"), Some(_)) => {
                 let session = session.to_string();
                 self.heard(&session, &pushed).await?;
+                self.recall_again(&session, &pushed["params"]["event"])
+                    .await?;
             }
             (Some("resync"), Some(last)) if params["stream"] == "events" => {
                 let session = session.to_string();
@@ -108,6 +111,8 @@ impl Route {
             (Some("event"), None) => {
                 let session = session.to_string();
                 self.say_privately(&session, &params["event"]).await?;
+                self.recall_again(&session, &pushed["params"]["event"])
+                    .await?;
             }
             (Some("resync"), None) if params["stream"] == "events" => {
                 let session = session.to_string();
