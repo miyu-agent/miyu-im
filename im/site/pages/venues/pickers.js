@@ -5,14 +5,14 @@ import { openPicker, pickButton } from '../../shell/picker.js';
 import { current } from './fields.js';
 
 /**
- * 选模型：`models` 是宿主 `models` 的回答（{models: [{ref, state?}], pools, uses}），`use` 是继承到底时核心那一项（chat、vision、judge）；
+ * 选模型：`models` 是宿主 `models` 的回答（{models: [{ref, name?, state?}], pools, uses}），`use` 是继承到底时核心那一项（chat、vision、judge）；
  * 标了 `orKey` 且那一项为空时（判官的轻量池空了）照 `orValue`（这张卡的对话模型），再照核心的对话模型；没标 `orKey`（如多模态模型）的不误落到对话模型。
  */
 export function modelControl(field, mine, fallback, models, save, orValue, inherited) {
   const known = models || { models: [], pools: [], uses: {} };
   const used = fallback ?? known.uses?.[field.use] ?? (field.orKey ? (orValue ?? known.uses?.chat) : null);
-  const inherit = inherited(used);
-  const button = pickButton(mine ?? inherit, () =>
+  const inherit = inherited(used == null ? used : modelName(known, used));
+  const button = pickButton(mine ? modelName(known, mine) : inherit, () =>
     openPicker({
       title: say('picker/model-title'),
       placeholder: say('picker/model-search'),
@@ -20,7 +20,7 @@ export function modelControl(field, mine, fallback, models, save, orValue, inher
       first: { value: null, text: inherit },
       current: mine ?? null,
       pick: (value) => {
-        button.setText(value ?? inherit);
+        button.setText(value ? modelName(known, value) : inherit);
         mine = value ?? undefined;
         save(value);
       },
@@ -29,18 +29,23 @@ export function modelControl(field, mine, fallback, models, save, orValue, inher
   return button;
 }
 
-/** 模型照供应商（引用 `<供应商>/<模型>` 的前一段）分组，池另一组；写着的不在里面的另列一组。 */
+/** 引用 `ref` 给人看的名字（施工 I-351，同模型页）：目录里有显示名的写显示名，没有的、池、列表里没有的照引用。 */
+export function modelName(known, ref) {
+  return (known.models || []).find((model) => model.ref === ref)?.name || ref;
+}
+
+/** 模型照供应商（引用 `<供应商>/<模型>` 的前一段）分组，池另一组；写着的不在里面的另列一组。有显示名的写显示名，编号写在下面一行
+ *  （施工 I-351：模型页写显示名，这里原来只写编号，名字变了看着像没刷新）；名字、编号都搜得到。 */
 function modelGroups(known, mine) {
   const groups = new Map();
   for (const model of known.models || []) {
     const at = model.ref.indexOf('/');
     const provider = at > 0 ? model.ref.slice(0, at) : model.ref;
     if (!groups.has(provider)) groups.set(provider, []);
-    groups.get(provider).push({
-      value: model.ref,
-      text: at > 0 ? model.ref.slice(at + 1) : model.ref,
-      sub: model.state ? say('field/model-unusable') : undefined,
-    });
+    const id = at > 0 ? model.ref.slice(at + 1) : model.ref;
+    const unusable = model.state ? say('field/model-unusable') : null;
+    const sub = [model.name ? id : null, unusable].filter(Boolean).join(' · ');
+    groups.get(provider).push({ value: model.ref, text: model.name || id, sub: sub || undefined });
   }
   const all = [...groups].map(([name, items]) => ({ name, items }));
   const pools = (known.pools || []).map((pool) => ({ value: `@${pool}`, text: `@${pool}` }));
