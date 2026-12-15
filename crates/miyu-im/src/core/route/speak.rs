@@ -265,6 +265,8 @@ impl Route {
     /// 同 [`Route::heard`]。
     pub(super) async fn say_privately(&mut self, session: &str, event: &Value) -> Result<(), Gone> {
         let quiet = self.quiet.heard(session, event);
+        // 撤回时认是哪一条（施工 I-353）。
+        self.privates.heard(session, event);
         self.charge_privately(session, event);
         self.typed_privately(session, event);
         // 时不时看一眼照它认这个私聊有没有一轮在跑（施工 I-89 下）。

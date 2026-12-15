@@ -99,6 +99,12 @@ const IMPOSTOR: &str = "facts/impostor.txt";
 /// 冒充提醒认的字段：哪一条（平台编号）、借的是谁的名字。
 const IMPOSTOR_FIELDS: &[&str] = &["msg", "name"];
 
+/// 撤回提醒的事实（施工 I-353）在出厂目录里的位置。
+const RECALLED: &str = "facts/recalled.txt";
+
+/// 撤回提醒认的字段：谁发的、正文的开头。
+const RECALLED_FIELDS: &[&str] = &["who", "text"];
+
 /// 群名、群号那一段（施工 O-49，放在群会话的 system 尾部）在出厂目录里的位置。
 const GROUP: &str = "system/group.txt";
 
@@ -135,6 +141,8 @@ pub(super) struct Facts {
     pub(super) unmuted: Template,
     /// 有人借了名字（施工 O-53）。
     pub(super) impostor: Template,
+    /// 撤回提醒（施工 I-353）。
+    pub(super) recalled: Template,
     /// 插件记的一句（施工 I-8 上）。
     pub(super) plugin_note: Template,
     /// 她先找了这个场所的人（施工 O-56）。
@@ -170,6 +178,7 @@ pub(super) fn load(dir: &Path, problems: &mut Vec<Problem>) -> Option<Facts> {
     let muted = template(dir, MUTED, MUTED_FIELDS, problems);
     let unmuted = template(dir, UNMUTED, UNMUTED_FIELDS, problems);
     let impostor = template(dir, IMPOSTOR, IMPOSTOR_FIELDS, problems);
+    let recalled = template(dir, RECALLED, RECALLED_FIELDS, problems);
     let plugin_note = template(dir, PLUGIN_NOTE, PLUGIN_NOTE_FIELDS, problems);
     let reached = template(dir, REACHED, REACHED_FIELDS, problems);
     let precheck = template(dir, PRECHECK, PRECHECK_FIELDS, problems);
@@ -191,6 +200,7 @@ pub(super) fn load(dir: &Path, problems: &mut Vec<Problem>) -> Option<Facts> {
         muted: muted?,
         unmuted: unmuted?,
         impostor: impostor?,
+        recalled: recalled?,
         plugin_note: plugin_note?,
         reached: reached?,
         precheck: precheck?,
@@ -325,6 +335,11 @@ impl super::Venues {
     /// 冒充提醒的事实的模板（施工 O-53）：出厂的，跑着不再读。
     pub fn impostor_fact(&self) -> &Template {
         &self.factory.facts.impostor
+    }
+
+    /// 撤回提醒的模板（施工 I-353）：出厂的，跑着不再读。
+    pub fn recalled_fact(&self) -> &Template {
+        &self.factory.facts.recalled
     }
 
     /// 附加提示词那一段的模板（施工 O-58 上）：出厂的，跑着不再读。

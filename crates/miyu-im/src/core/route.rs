@@ -252,6 +252,8 @@ pub(crate) struct Route {
     context_refused: policy::context::Refused,
     /// 记过的冒充提醒（施工 O-53，`impostor`）。
     impostors: Noted,
+    /// 私聊最近几条人话、在跑的一轮在回哪几条（施工 I-353，`recall`）：撤回时认是哪一条。
+    privates: recall::Privates,
     /// 她指定下一句 @ 谁、引用哪条（施工 O-55、I-31，`aims`）。
     aims: Aims,
     /// 禁言时判了要回的，按群会话排着（施工 O-50，`deferred`）。
@@ -370,6 +372,7 @@ impl Route {
             sent_files,
             context_refused: policy::context::Refused::default(),
             impostors: Noted::default(),
+            privates: recall::Privates::default(),
             aims: Aims::default(),
             deferred: HashMap::new(),
             mute_window: asking.mute_window,

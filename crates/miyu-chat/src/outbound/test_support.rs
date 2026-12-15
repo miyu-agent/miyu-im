@@ -17,7 +17,7 @@ pub(crate) const INVISIBLE: [char; 15] = [
 ];
 
 /// 「下一轮从哪开始」的标记（施工 I-214），同出厂的那一份（`im/data/defaults.toml` 的 `turn_marks`）。
-pub(crate) const TURN_MARKS: [&str; 19] = [
+pub(crate) const TURN_MARKS: [&str; 20] = [
     "<style-note>",
     "<another-line>",
     "<context-style-note>",
@@ -37,6 +37,7 @@ pub(crate) const TURN_MARKS: [&str; 19] = [
     "<venue>",
     "<venue_note>",
     "<delegated ",
+    "<recalled ",
 ];
 
 /// 出厂的漏进正文的工具调用：开头和收尾。

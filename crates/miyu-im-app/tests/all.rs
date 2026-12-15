@@ -109,6 +109,7 @@ mod quoted;
 mod quoted_private;
 mod ranking;
 mod reactions;
+mod recalled;
 mod receipts;
 mod recent;
 mod records;

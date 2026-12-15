@@ -17,6 +17,9 @@ pub(super) struct Track {
     /// 并进一轮的那几条：`turn.joined` 在这条线里的序号 → 它的 `triggers`（已经是主线序号，O-23 下）。核心接着开的一轮照它找回
     /// 触发的人。
     pub(super) joined: HashMap<u64, Vec<Seq>>,
+    /// 这条线听过的最后一条人话（主线序号，施工 I-353）：开过、并进过的轮的触发里最大的。开轮时近况那一块收到触发为止，所以
+    /// 不晚于它的这条线都给她看过了。
+    pub(super) seen: u64,
     /// 最近一轮发出去的（O-25 上）。
     round: Round,
 }
@@ -53,6 +56,13 @@ impl Track {
         match (triggers.is_empty(), trigger) {
             (true, Some(trigger)) => self.joined.get(&trigger.get()).cloned().unwrap_or_default(),
             _ => triggers,
+        }
+    }
+
+    /// 开了、并进了一轮，触发是 `triggers`（主线序号）：听过的往后挪（施工 I-353）。
+    fn saw(&mut self, triggers: &[Seq]) {
+        if let Some(last) = triggers.iter().map(|seq| seq.get()).max() {
+            self.seen = self.seen.max(last);
         }
     }
 
@@ -121,6 +131,7 @@ impl Projection {
         });
         if let Some(track) = self.track_mut(line) {
             track.running = running;
+            track.saw(triggers);
         }
         self.taken(triggers, line, turn);
         self.prune();
@@ -132,6 +143,7 @@ impl Projection {
         let by = self.speakers(triggers);
         if let Some(track) = self.track_mut(line) {
             track.joined.insert(seq, triggers.to_vec());
+            track.saw(triggers);
             if let Some(running) = track.running.as_mut()
                 && Some(running.turn) == turn
             {

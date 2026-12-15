@@ -389,21 +389,6 @@ impl Projection {
         &self.replies
     }
 
-    /// 被撤回的平台编号是 `msg` 的那一条（施工 I-16，照旧版撤回插件）：它的序号，和主线这一轮是不是只在回它；不认得的是空的。
-    pub(super) fn withdrawn(&self, msg: &str) -> Option<(u64, bool)> {
-        let seq = self
-            .said
-            .iter()
-            .find(|(_, speaker)| speaker.msg.as_deref() == Some(msg))
-            .map(|(seq, _)| *seq)?;
-        let only = self
-            .main
-            .running
-            .as_ref()
-            .is_some_and(|running| running.msgs == [seq]);
-        Some((seq, only))
-    }
-
     /// 平台编号是 `msg` 的那一条是不是她发的（认「引用她」）。
     pub(super) fn mine(&self, msg: &str) -> bool {
         self.mine.contains(msg)
@@ -474,6 +459,7 @@ mod glance;
 mod lanes;
 mod nearby;
 mod origin;
+mod recalled;
 mod speaker;
 mod track;
 mod window;
@@ -488,5 +474,7 @@ mod nearby_tests;
 mod origin_tests;
 #[cfg(test)]
 mod outbound_tests;
+#[cfg(test)]
+mod recalled_tests;
 #[cfg(test)]
 mod tests;
