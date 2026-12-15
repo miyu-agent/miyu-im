@@ -5,7 +5,7 @@
 //! 卡片、白名单变了，读的一头叫一声 `Site::cards`，开着的通道推 `{"event": "cards"}`（`channel`）。
 //!
 //! 会话浮窗选模型（施工 I-7 中一）：`models` 在人的连接上问核心的 `model.list`，只交页面要的：`models`（配好的每个模型的引用
-//! `<供应商>/<模型>`，用不了的另带 `state`）、`pools`（池的名字）、`uses`（核心的对话、看图模型配的引用；多一项 `judge`：判官没配
+//! `<供应商>/<模型>`，目录里有显示名的带 `name`（施工 I-351），用不了的另带 `state`）、`pools`（池的名字）、`uses`（核心的对话、看图模型配的引用；多一项 `judge`：判官没配
 //! 模型时旁路请求 `judge` 落到的池 `@<池>`，池空了落回会话的模型的是 `null`，施工 I-42）。
 
 use serde_json::{Value, json};
@@ -99,6 +99,14 @@ pub(super) fn picked(listed: &Value) -> Value {
         .filter_map(|model| {
             let reference = model["ref"].as_str()?;
             let mut one = json!({"ref": reference});
+            // 显示名（施工 I-351）：目录里的名字，同模型页；没有的不写，页面照编号显示。
+            if let Some(name) = model["facts"]["name"]["value"]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                one["name"] = json!(name);
+            }
             if let Some(state) = model["state"].as_str().filter(|state| *state != "ok") {
                 one["state"] = json!(state);
             }

@@ -229,10 +229,10 @@ fn recent_logs_come_newest_first_and_filter_by_level() {
 
 #[test]
 fn the_venue_page_gets_model_refs_pools_and_what_is_used() {
-    // 施工 I-7 中一：选模型的下拉只要引用、用不了的标出来、池的名字、核心配的对话和看图模型。
+    // 施工 I-7 中一：选模型的下拉只要引用、用不了的标出来、池的名字、核心配的对话和看图模型；目录里有显示名的带上（I-351），空白的不带。
     let listed = serde_json::json!({
         "providers": [
-            {"id": "a", "models": [{"ref": "a/one", "state": "ok", "facts": {}}, {"ref": "a/two", "state": "no_key"}]},
+            {"id": "a", "models": [{"ref": "a/one", "state": "ok", "facts": {"name": {"value": "Model One", "from": "catalog"}}}, {"ref": "a/two", "state": "no_key", "facts": {"name": {"value": "  "}}}]},
             {"id": "b", "models": [{"ref": "b/three", "state": "cooling", "until": 1}, {"facts": {}}]},
             {"id": "c", "problem": "x"}
         ],
@@ -244,7 +244,7 @@ fn the_venue_page_gets_model_refs_pools_and_what_is_used() {
     assert_eq!(
         super::venues::picked(&listed),
         serde_json::json!({
-            "models": [{"ref": "a/one"}, {"ref": "a/two", "state": "no_key"}, {"ref": "b/three", "state": "cooling"}],
+            "models": [{"ref": "a/one", "name": "Model One"}, {"ref": "a/two", "state": "no_key"}, {"ref": "b/three", "state": "cooling"}],
             "pools": ["快池"],
             "uses": {"chat": "a/one", "vision": null, "judge": "@lite"}
         })
