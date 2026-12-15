@@ -18,6 +18,8 @@ body.signed-in { height: 100vh; overflow: hidden; }
 .nav:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); }
 .nav.on { background: var(--sidebar-active); box-shadow: var(--sidebar-active-shadow); color: var(--text); font-weight: 500; }
 .nav:disabled { cursor: default; opacity: 0.6; }
+.nav .icon { width: 16px; height: 16px; flex: none; color: var(--text-faint); transition: color 0.15s ease; }
+.nav:hover:not(:disabled) .icon, .nav.on .icon { color: var(--text-soft); }
 .nav .soon { margin-left: auto; font-size: 11px; color: var(--text-faint); }
 /* 侧栏分组（施工 I-150）：组标题暗色小字，组前留一点空；设置前只留空。 */
 /* 深色侧栏配浅色页面（施工 I-241，大肥鱼这类主题，shell/theme.js 标 data-side="dark"）：侧栏里的字换成浅色；页面里拿侧栏选中色当底的选中项

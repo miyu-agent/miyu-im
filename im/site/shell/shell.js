@@ -29,18 +29,18 @@ import { mountBackstage } from '../pages/backstage/backstage.js';
  *  照内核的叫法写已安装、软件后台、下载软件，还是只管 im 的插件；网址里的编号（plugins、backstage、store）不变。施工 I-272（主人
  *  11-22）：「已安装」改叫「软件包」，两组的先后照网页包设置页（模型、预设、人格；下载软件、软件包、软件后台）。 */
 const PAGES = [
-  { id: 'home', name: () => say('nav/home'), mount: mountHome },
-  { id: 'venues', name: () => say('nav/venues'), mount: mountVenues },
-  { id: 'records', name: () => say('nav/records'), mount: mountRecords },
-  { id: 'stats', name: () => say('nav/stats'), mount: mountStats },
-  { id: 'limits', name: () => say('nav/limits'), mount: mountLimits },
-  { id: 'models', name: () => say('nav/models'), mount: mountModels, group: 'ai' },
-  { id: 'presets', name: () => say('nav/presets'), mount: mountPresets, group: 'ai' },
-  { id: 'personas', name: () => say('nav/personas'), mount: mountPersonas, group: 'ai' },
-  { id: 'store', name: () => say('nav/store'), mount: mountStore, group: 'extend' },
-  { id: 'plugins', name: () => say('nav/plugins'), mount: mountPlugins, group: 'extend' },
-  { id: 'backstage', name: () => say('nav/backstage'), mount: mountBackstage, group: 'extend' },
-  { id: 'settings', name: () => say('nav/settings'), mount: mountSettings, group: 'end' },
+  { id: 'home', icon: 'house', name: () => say('nav/home'), mount: mountHome },
+  { id: 'venues', icon: 'messages-square', name: () => say('nav/venues'), mount: mountVenues },
+  { id: 'records', icon: 'scroll-text', name: () => say('nav/records'), mount: mountRecords },
+  { id: 'stats', icon: 'chart-column', name: () => say('nav/stats'), mount: mountStats },
+  { id: 'limits', icon: 'gauge', name: () => say('nav/limits'), mount: mountLimits },
+  { id: 'models', icon: 'cpu', name: () => say('nav/models'), mount: mountModels, group: 'ai' },
+  { id: 'presets', icon: 'sliders-horizontal', name: () => say('nav/presets'), mount: mountPresets, group: 'ai' },
+  { id: 'personas', icon: 'drama', name: () => say('nav/personas'), mount: mountPersonas, group: 'ai' },
+  { id: 'store', icon: 'store', name: () => say('nav/store'), mount: mountStore, group: 'extend' },
+  { id: 'plugins', icon: 'package', name: () => say('nav/plugins'), mount: mountPlugins, group: 'extend' },
+  { id: 'backstage', icon: 'layout-dashboard', name: () => say('nav/backstage'), mount: mountBackstage, group: 'extend' },
+  { id: 'settings', icon: 'settings', name: () => say('nav/settings'), mount: mountSettings, group: 'end' },
 ];
 
 const COLLAPSED = 'miyu-im-collapsed';
@@ -75,7 +75,9 @@ export function mountShell(root, { request, handed }) {
       if (group === 'end') side.append(element('div', 'nav-gap'));
       else if (group) side.append(element('div', 'nav-group', say(`nav/group-${group}`)));
     }
-    const nav = element('button', 'nav', page.name());
+    // 每一行前面一个 Lucide 图标（照网页软件左栏 `.sidebar-nav-row`）：认不出的名字照外壳的拼图。
+    const nav = element('button', 'nav');
+    nav.append(lucide(page.icon, icon('i-puzzle')), element('span', null, page.name()));
     if (!page.mount) {
       nav.disabled = true;
       nav.append(element('span', 'soon', say('nav/soon')));
