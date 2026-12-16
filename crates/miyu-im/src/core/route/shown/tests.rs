@@ -62,3 +62,28 @@ fn only_the_four_common_images_go_as_pictures() {
         assert!(!file(other).is_image(), "{other}");
     }
 }
+
+#[test]
+fn a_local_file_named_like_a_picture_goes_out_as_one_unless_too_large() {
+    // 施工 I-354：照扩展名认（大小写不论），四种图以外的、读不到大小的、大于上限的传成文件。
+    let dir = std::env::temp_dir().join(format!("miyu-im-image-type-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("建得了目录");
+    let small = dir.join("pinned");
+    std::fs::write(&small, b"png").expect("写得进");
+    let path = small.to_string_lossy();
+    assert_eq!(image_type("a.PNG", &path), Some("image/png"));
+    assert_eq!(image_type("a.jpeg", &path), Some("image/jpeg"));
+    assert_eq!(image_type("a.webp", &path), Some("image/webp"));
+    assert_eq!(image_type("a.svg", &path), None);
+    assert_eq!(image_type("png", &path), None, "没有扩展名");
+    assert_eq!(
+        image_type("a.png", &dir.join("gone").to_string_lossy()),
+        None
+    );
+    let large = dir.join("large");
+    std::fs::File::create(&large)
+        .and_then(|file| file.set_len(LIMIT + 1))
+        .expect("建得了");
+    assert_eq!(image_type("a.png", &large.to_string_lossy()), None);
+    std::fs::remove_dir_all(&dir).expect("删得掉");
+}
