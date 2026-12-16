@@ -1,7 +1,8 @@
 //! 传文件（施工 I-130）：真核心照开关拉起真桥、假 NapCat 从本机连进来、她照台词说。群里她调 `qq_send` 的 `files`（施工 I-334 起，原来是 `qq_send_file`）：工作区里的文件钉进
 //! im 状态目录的 `qq/outbox/`，把那一份的路径交给 NapCat 的 `upload_group_file`（不读进来、不转 base64），当场答在传了，传完删掉。
 //! 工作区外面的：群友叫的不传，答不是工作区里的文件；主人本人叫的、完全放开的会话照传（施工 LV-4，项目主人 11-10 定），交的也是
-//! 钉进 `outbox/` 的那一份，传完删的不是原文件。哪个系统都传（施工 I-185 下下，项目主人 11-10：别管什么身份）。
+//! 钉进 `outbox/` 的那一份，传完删的不是原文件。哪个系统都传（施工 I-185 下下，项目主人 11-10：别管什么身份）。图（四种扩展名）
+//! 读进来照图片段发（施工 I-354）。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -222,5 +223,42 @@ async fn the_same_file_still_uploading_is_not_sent_again() {
     until_logged(&home.root, |log| log.contains("file shown")).await;
     let pinned: Vec<_> = std::fs::read_dir(outbox(&home)).expect("列得出").collect();
     assert!(pinned.is_empty(), "没传的那一份钉的也删了：{pinned:?}");
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn a_picture_goes_out_as_a_picture_not_a_file() {
+    // 施工 I-354（12-17 项目主人报：图都成了文件）：扩展名是图的读进来写成 `base64://` 发图片段，不调 `upload_group_file`。
+    let (release, hold) = oneshot::channel();
+    let lines = Lines::new([
+        Line::uses("", "qq_send", r#"{"files":["out/shot.png"]}"#).released_by(hold),
+        Line::says("好了"),
+    ]);
+    let (home, mut napcat, _) =
+        started_showing(Arc::new(lines), RULES, |napcat| napcat.answering(MEMBERS)).await;
+    napcat.send(group_frame(
+        GROUP,
+        MEMBER,
+        1,
+        json!([at(BOT), plain(" 截个图")]),
+        ("小明", "member"),
+    ));
+    let cwd = until_group_cwd(&home).await;
+    std::fs::create_dir_all(cwd.join("out")).expect("建得了目录");
+    std::fs::write(cwd.join("out/shot.png"), b"\x89PNG").expect("写得进");
+    release.send(()).expect("还在等");
+    let picture = loop {
+        let action = napcat.action().await;
+        assert_ne!(action["action"], "upload_group_file", "图不传成文件");
+        if action["params"]["message"][0]["type"] == "image" {
+            break action;
+        }
+    };
+    assert_eq!(picture["params"]["group_id"], GROUP);
+    assert_eq!(
+        picture["params"]["message"][0]["data"]["file"], "base64://iVBORw==",
+        "钉住的那一份的原样"
+    );
+    until_logged(&home.root, |log| log.contains("kind=image")).await;
     stopped(home).await;
 }

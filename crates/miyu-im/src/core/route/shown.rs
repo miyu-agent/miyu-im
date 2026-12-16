@@ -8,6 +8,8 @@
 //! - 发不了的（读不出、她被禁言着、没连着、NapCat 回失败、等不到）经核心的 `session.note` 给那个会话记一块 `unshown` 事实，
 //!   她下一步看得到：工具结果已经说了「给人看了」，这一块说其实没到。不改那次工具结果，不另发一句。
 //! - 补来的（订阅时从头补的）、这一轮不说话了的（`skip_reply`）不发：调的一方不交进来。
+//! - 她用 `qq_send` 的 `files` 传的本机文件（施工 I-130）照路径交 NapCat 传成文件；扩展名是那四种图、不大于 [`LIMIT`] 的读进来
+//!   照图片段发（施工 I-354，12-17 项目主人报：图都成了文件）。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -148,10 +150,11 @@ impl Route {
         (path, name): (String, String),
         guard: super::uploading::Guard,
     ) {
+        let media_type = image_type(&name, &path).unwrap_or_default().to_string();
         let file = Shown {
             source: Source::Path(path),
             name,
-            media_type: String::new(),
+            media_type,
         };
         let mut job = self.job((session, line), peer, file);
         job.uploading = Some(guard);
@@ -178,6 +181,24 @@ impl Route {
             sent: self.sent_files.clone(),
         }
     }
+}
+
+/// 传的本机文件（名字 `name`、钉住的那一份 `path`）该不该发成图：扩展名是 [`IMAGES`] 那四种、不大于 [`LIMIT`] 的交回媒体类型。
+/// 照扩展名认，不读内容：认错了 NapCat 回失败，照没发成记 `unshown`，她看得到。
+fn image_type(name: &str, path: &str) -> Option<&'static str> {
+    let extension = std::path::Path::new(name)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase();
+    let media_type = match extension.as_str() {
+        "png" => IMAGES[0],
+        "jpg" | "jpeg" => IMAGES[1],
+        "gif" => IMAGES[2],
+        "webp" => IMAGES[3],
+        _ => return None,
+    };
+    let size = std::fs::metadata(path).ok()?.len();
+    (size <= LIMIT).then_some(media_type)
 }
 
 /// 办一份：发成了记一行；没成的记一行、记一块 `unshown` 事实。
@@ -228,6 +249,10 @@ async fn deliver(job: &Job) -> Result<Option<String>, (&'static str, String)> {
         return Err(("unreachable", String::new()));
     };
     let file = match &job.file.source {
+        Source::Path(path) if job.file.is_image() => {
+            let bytes = std::fs::read(path).map_err(|error| ("unreadable", error.to_string()))?;
+            format!("base64://{}", STANDARD.encode(bytes))
+        }
         Source::Path(path) => path.clone(),
         Source::Shown { size, .. } if *size > LIMIT => {
             return Err(("too_large", format!("{size} bytes")));
