@@ -136,3 +136,42 @@ async fn her_next_words_can_mention_everyone_in_the_group() {
     );
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn a_sentence_that_mentions_everyone_goes_out_whole() {
+    // 施工 I-355（12-18 项目主人：@ 全体问一句，被拆成「@全体 问一下」和光秃秃的后半句）：照真人的样子拆的那一句，@ 了全体的
+    // 整句一条发；没 @ 全体的照旧拆。
+    let asked = "问一下，群里有谁有龙芯电脑？";
+    let lines = Lines::new([
+        Line::says(asked),
+        Line::uses("", "qq_mention", r#"{"all":true}"#),
+        Line::says(asked),
+    ]);
+    let (home, mut napcat) = up(&lines).await;
+    let words = json!([at(BOT), plain(" 问问")]);
+    says(&home, &napcat, (ADMIN, "member"), 301, words).await;
+    let split = next_message(&mut napcat).await;
+    assert_eq!(
+        split.last().expect("有字")["data"]["text"],
+        "问一下",
+        "没 @ 全体的照旧拆：{split:?}"
+    );
+    until_events(&home.root, &venue(), |events| {
+        !of_kind(events, "turn.ended").is_empty()
+    })
+    .await;
+    let words = json!([at(BOT), plain(" @全体问问")]);
+    says(&home, &napcat, (ADMIN, "member"), 302, words).await;
+    let whole = loop {
+        let message = next_message(&mut napcat).await;
+        if ats(&message).contains(&"all".to_string()) {
+            break message;
+        }
+    };
+    assert_eq!(
+        whole.last().expect("有字")["data"]["text"],
+        asked,
+        "{whole:?}"
+    );
+    stopped(home).await;
+}
