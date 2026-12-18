@@ -365,7 +365,7 @@ impl Route {
     pub(super) async fn say(
         &mut self,
         session: &str,
-        passed: Passed,
+        mut passed: Passed,
         what: What,
     ) -> Result<(), Gone> {
         let mut lead = passed.lead.clone();
@@ -392,6 +392,15 @@ impl Route {
                 aimed = None;
             }
             lead.more = aim.users;
+            // @ 全体成员的这一句不照真人的样子拆（施工 I-355）：拆了只有第一段带 @，问的话落在后面光秃秃的几段里。
+            if lead
+                .more
+                .iter()
+                .any(|user| user == crate::chat::MENTION_ALL)
+            {
+                passed.pieces = std::mem::take(&mut passed.whole);
+                passed.pauses = Vec::new();
+            }
             // 最后一道保险（施工 I-295，`projection/claimed.rs`）：这一句引用的那一条，别的线不久前已经引用着回过的不发；发的记下。
             if let (Some(msg), Some(group)) = (lead.reply.clone(), self.groups.get_mut(session)) {
                 if group.answered_elsewhere(line, &msg) {

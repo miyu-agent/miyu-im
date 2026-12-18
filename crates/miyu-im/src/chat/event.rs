@@ -255,6 +255,9 @@ pub struct Lead {
     pub answers: Option<String>,
 }
 
+/// [`Lead::more`] 里写它的是 @ 全体成员（OneBot 的 `{"type":"at","data":{"qq":"all"}}`，施工 I-350）。
+pub const MENTION_ALL: &str = "all";
+
 /// 问一次模型的答往哪交（[`Event::Asked`]）：只交一次。比、抄都照同一个交的地方算（事件要能比、能抄）。
 #[derive(Clone)]
 pub struct Replier(std::sync::Arc<std::sync::Mutex<Option<Answered>>>);

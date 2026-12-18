@@ -17,8 +17,8 @@ use miyu_im::toolset::{Call, Done, Effect, Planned};
 use super::args::{bad_args, group_only};
 use super::lookup::{said, undone};
 
-/// OneBot v11 的 @ 全体成员标识（`{"type":"at","data":{"qq":"all"}}`）。
-const ALL: &str = "all";
+/// OneBot v11 的 @ 全体成员标识（`{"type":"at","data":{"qq":"all"}}`）：宿主照它认这一句 @ 了全体（施工 I-355）。
+const ALL: &str = miyu_im::chat::MENTION_ALL;
 
 /// 参数写错时的提示。
 const BAD_USERS: &str = "users must be 1 to 32 QQ numbers, or set all to true";

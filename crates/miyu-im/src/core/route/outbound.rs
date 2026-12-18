@@ -27,6 +27,9 @@ pub(super) struct Passed {
     pub(super) pauses: Vec<Duration>,
     /// 照真人的样子发的（施工 I-49）：第一段想加打要多久，这个会话前面还有没发完的时候第一段照它等；没开的是零。
     pub(super) typed: Duration,
+    /// 只照长度上限拆的几段（不照真人的样子拆）：这一句 @ 全体成员的照它发（施工 I-355，12-18 项目主人：@ 全体问一句，被拆成
+    /// 「@全体 问一下」和光秃秃的后半句）。没照真人拆的和 `pieces` 一样。
+    pub(super) whole: Vec<String>,
     /// 过了链的全文（拆以前）：判长文、画成图照它（施工 O-59 上）。
     pub(super) text: String,
     /// 第一段前面带的引用和 @。
@@ -128,12 +131,13 @@ pub(super) fn pass(
         .first()
         .filter(|_| pausing)
         .map_or(Duration::ZERO, |one| one.typed);
+    let whole = split(&outgoing.text, split_chars);
     let (pieces, pauses) = match said.len() > 1 {
         true => said
             .into_iter()
             .map(|one| (one.text, if pausing { one.pause } else { Duration::ZERO }))
             .unzip(),
-        false => (split(&outgoing.text, split_chars), Vec::new()),
+        false => (whole.clone(), Vec::new()),
     };
     let want = ctx.target;
     let aimed = aim.filter(|_| want.quote || want.mention).map(|aim| Aimed {
@@ -144,6 +148,7 @@ pub(super) fn pass(
         pieces,
         pauses,
         typed,
+        whole,
         text: outgoing.text.trim().to_string(),
         lead,
         aimed,
