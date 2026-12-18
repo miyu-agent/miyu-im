@@ -63,6 +63,11 @@ pub fn voice_to(to: To, file: &str) -> (&'static str, Value) {
     send_to(to, vec![json!({"type": "record", "data": {"file": file}})])
 }
 
+/// 一段视频（施工 I-356）：一个视频段，`file` 照传文件的写法交本机路径，NapCat 自己读。
+pub fn video_to(to: To, file: &str) -> (&'static str, Value) {
+    send_to(to, vec![json!({"type": "video", "data": {"file": file}})])
+}
+
 /// 语音后面补的那一条（施工 I-315，12-07 项目主人定）：QQ 的语音只能单独发，带不了引用和 @，所以语音发成了以后紧跟着发一条只有
 /// `lead` 的引用段、@ 段的。一个 @ 都没有的不补（只有引用段的消息没有内容，QQ 不收），交回空的。
 pub fn lead_only_to(to: To, lead: &Lead) -> Option<(&'static str, Value)> {

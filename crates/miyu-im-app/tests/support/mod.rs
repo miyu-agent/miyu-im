@@ -27,12 +27,14 @@ pub mod notices;
 pub mod pipe;
 pub mod platform;
 pub mod ports;
+pub mod quirks;
 pub mod roots;
 pub mod second;
 pub mod spawning;
 pub mod speaking;
 pub mod telegram;
 pub mod traced;
+pub mod videos;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
