@@ -16,7 +16,7 @@ use super::replies::{
 use super::{
     Calls, MEMBER_INFO, delete_msg, emoji_like, forward_messages, forward_to, friend_add,
     get_forward_msg, group_add, group_ban, group_kick, image_to, lead_only_to, member_info,
-    message_id, message_to, node, picture_to, poke, upload_to, voice_to,
+    message_id, message_to, node, picture_to, poke, upload_to, video_to, voice_to,
 };
 use miyu_im::chat::{
     self, CallError, Face, Fetch, Fetched, Friend, Group, GroupFiles, Id, Implementation, Link,
@@ -111,7 +111,7 @@ impl Link for Wire {
             | Outgoing::Picture { .. }
             | Outgoing::Forward { .. }
             | Outgoing::Voice { .. } => self.media,
-            Outgoing::Upload { .. } => self.upload.or(self.media),
+            Outgoing::Upload { .. } | Outgoing::Video { .. } => self.upload.or(self.media),
         };
         // 传文件回的不是消息编号，是文件编号（`file_id`，NapCat 的 fileUuid）：交回它，对方下载以后推来的那条只带这个文件的消息
         // 带的是同一个编号（施工 I-268，宿主照它认下载的回执）。
@@ -139,6 +139,7 @@ impl Link for Wire {
             } => forward_to(to, bot, nickname, nodes),
             Outgoing::Upload { file, name } => upload_to(to, file, name),
             Outgoing::Voice { file, .. } => voice_to(to, file),
+            Outgoing::Video { file, .. } => video_to(to, file),
         };
         Box::pin(async move {
             let pending = self.calls.begin(&self.out, action, params).await?;

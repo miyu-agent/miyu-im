@@ -9,7 +9,8 @@
 //!   她下一步看得到：工具结果已经说了「给人看了」，这一块说其实没到。不改那次工具结果，不另发一句。
 //! - 补来的（订阅时从头补的）、这一轮不说话了的（`skip_reply`）不发：调的一方不交进来。
 //! - 她用 `qq_send` 的 `files` 传的本机文件（施工 I-130）照路径交 NapCat 传成文件；扩展名是那四种图、不大于 [`LIMIT`] 的读进来
-//!   照图片段发（施工 I-354，12-17 项目主人报：图都成了文件）。
+//!   照图片段发（施工 I-354，12-17 项目主人报：图都成了文件）；扩展名是 mp4、mov、m4v 的先照视频发（施工 I-356，12-18 项目主人：
+//!   视频照视频发），路径原样交 NapCat，发不成的（太大、QQ 不收）再照文件传。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -28,6 +29,13 @@ use crate::core::{Caller, reason};
 
 /// 发成图片段的媒体类型：QQ 画得出的四种；别的图（svg 这类）传成文件。
 const IMAGES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// 先照视频发的扩展名和媒体类型（施工 I-356）：QQ 播得了的几种。
+const VIDEOS: [(&str, &str); 3] = [
+    ("mp4", "video/mp4"),
+    ("mov", "video/quicktime"),
+    ("m4v", "video/x-m4v"),
+];
 
 /// `blob.get`、`session.shown` 一块读多少字节：它们的上限。
 const CHUNK: u64 = 512 * 1024;
@@ -80,6 +88,14 @@ impl Shown {
     /// 发成图片段（不是的传成文件）。
     fn is_image(&self) -> bool {
         IMAGES.contains(&self.media_type.as_str())
+    }
+
+    /// 本机的视频：先照视频发（施工 I-356）。`show` 的不算，照旧。
+    fn is_video(&self) -> bool {
+        matches!(self.source, Source::Path(_))
+            && VIDEOS
+                .iter()
+                .any(|(_, media_type)| *media_type == self.media_type)
     }
 }
 
@@ -150,7 +166,10 @@ impl Route {
         (path, name): (String, String),
         guard: super::uploading::Guard,
     ) {
-        let media_type = image_type(&name, &path).unwrap_or_default().to_string();
+        let media_type = image_type(&name, &path)
+            .or_else(|| video_type(&name))
+            .unwrap_or_default()
+            .to_string();
         let file = Shown {
             source: Source::Path(path),
             name,
@@ -201,10 +220,22 @@ fn image_type(name: &str, path: &str) -> Option<&'static str> {
     (size <= LIMIT).then_some(media_type)
 }
 
+/// 传的本机文件（名字 `name`）该不该先照视频发（施工 I-356）：扩展名是 [`VIDEOS`] 那几种的交回媒体类型。不看大小：QQ 不收的
+/// 照文件再传（[`deliver`]）。
+fn video_type(name: &str) -> Option<&'static str> {
+    let extension = std::path::Path::new(name)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase();
+    VIDEOS
+        .iter()
+        .find(|(one, _)| *one == extension)
+        .map(|(_, media_type)| *media_type)
+}
+
 /// 办一份：发成了记一行；没成的记一行、记一块 `unshown` 事实。
 async fn send(job: Job) {
     let venue = job.peer.venue.as_str().to_string();
-    let kind = if job.file.is_image() { "image" } else { "file" };
     // 传之前量好字节数（施工 I-247）：传完钉住的那一份就删了。
     let size = match &job.file.source {
         Source::Path(path) => std::fs::metadata(path).ok().map(|meta| meta.len()),
@@ -218,9 +249,9 @@ async fn send(job: Job) {
         tracing::debug!(target: TARGET, error = %error, "pinned file not removed");
     }
     match delivered {
-        Ok(id) => {
-            // 先记下、写好盘再记日志（施工 I-268）：日志里有了这一行，回执就认得出。
-            if let (false, Some(size)) = (job.file.is_image(), size) {
+        Ok((id, kind)) => {
+            // 先记下、写好盘再记日志（施工 I-268）：日志里有了这一行，回执就认得出。传成文件的才有下载回执。
+            if let (FILE, Some(size)) = (kind, size) {
                 let sent = super::sent_files::Sent {
                     name: job.file.name.clone(),
                     size,
@@ -232,6 +263,7 @@ async fn send(job: Job) {
             tracing::info!(target: TARGET, venue, kind, "file shown");
         }
         Err((why, detail)) => {
+            let kind = if job.file.is_image() { IMAGE } else { FILE };
             // 平台说的原话也记（施工 I-200：群文件空间满了只有她看得到，运行日志里只有 `failed`）。
             tracing::warn!(target: TARGET, venue, kind, why, detail = %detail, "file not shown");
             note(&job, why, &detail).await;
@@ -239,9 +271,15 @@ async fn send(job: Job) {
     }
 }
 
-/// 读出内容、交 NapCat。成了的交回平台回的编号（传文件的是文件编号，施工 I-268），没成的交回为什么（`muted`、`unreachable`、
-/// `too_large`、`unreadable`、`failed`、`unanswered`）和原话。
-async fn deliver(job: &Job) -> Result<Option<String>, (&'static str, String)> {
+/// 发成了的是哪一种（日志里的 `kind`）。
+const IMAGE: &str = "image";
+const VIDEO: &str = "video";
+const FILE: &str = "file";
+
+/// 读出内容、交 NapCat。成了的交回平台回的编号（传文件的是文件编号，施工 I-268）和发成了哪一种，没成的交回为什么（`muted`、
+/// `unreachable`、`too_large`、`unreadable`、`failed`、`unanswered`）和原话。本机的视频先照视频发，平台回失败、做不到的再照文件传
+/// （施工 I-356）。
+async fn deliver(job: &Job) -> Result<(Option<String>, &'static str), (&'static str, String)> {
     if job.muted {
         return Err(("muted", String::new()));
     }
@@ -264,25 +302,52 @@ async fn deliver(job: &Job) -> Result<Option<String>, (&'static str, String)> {
             format!("base64://{}", STANDARD.encode(bytes))
         }
     };
-    // 她给人看的图（`show`）不带引用、@：那是另一条路，她指定的照旧留给她说的字、她发的表情包和语音（施工 I-315）。
-    let lead = crate::chat::Lead::default();
-    let outgoing = match job.file.is_image() {
-        true => Outgoing::Image {
-            file: &file,
-            sticker: false,
-            lead: &lead,
-        },
-        false => Outgoing::Upload {
+    if job.file.is_video() {
+        let video = Outgoing::Video {
             file: &file,
             name: &job.file.name,
-        },
+        };
+        match link.send(job.peer.to.clone(), video).await {
+            Ok(id) => return Ok((id, VIDEO)),
+            Err(CallError::Failed { said, .. }) => {
+                tracing::info!(target: TARGET, venue = %job.peer.venue, said = %said, "video not sent, uploading as a file");
+            }
+            Err(CallError::Unsupported) => {}
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    // 她给人看的图（`show`）不带引用、@：那是另一条路，她指定的照旧留给她说的字、她发的表情包和语音（施工 I-315）。
+    let lead = crate::chat::Lead::default();
+    let (outgoing, kind) = match job.file.is_image() {
+        true => (
+            Outgoing::Image {
+                file: &file,
+                sticker: false,
+                lead: &lead,
+            },
+            IMAGE,
+        ),
+        false => (
+            Outgoing::Upload {
+                file: &file,
+                name: &job.file.name,
+            },
+            FILE,
+        ),
     };
-    match link.send(job.peer.to.clone(), outgoing).await {
-        Ok(id) => Ok(id),
-        Err(CallError::Failed { said, .. }) => Err(("failed", said)),
-        Err(CallError::Timeout) => Err(("unanswered", String::new())),
-        Err(CallError::Closed) => Err(("unreachable", String::new())),
-        Err(CallError::Unsupported) => Err(("failed", "unsupported".to_string())),
+    link.send(job.peer.to.clone(), outgoing)
+        .await
+        .map(|id| (id, kind))
+        .map_err(failed)
+}
+
+/// 平台回的错交回为什么和原话。
+fn failed(error: CallError) -> (&'static str, String) {
+    match error {
+        CallError::Failed { said, .. } => ("failed", said),
+        CallError::Timeout => ("unanswered", String::new()),
+        CallError::Closed => ("unreachable", String::new()),
+        CallError::Unsupported => ("failed", "unsupported".to_string()),
     }
 }
 

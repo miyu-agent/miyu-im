@@ -73,7 +73,9 @@ impl Link for Bot {
             Outgoing::Image { file, lead, .. } | Outgoing::Picture { file, lead } => {
                 ("", lead, Some(Upload::image(file)))
             }
-            Outgoing::Upload { file, name } => ("", &none, Some(Upload::file(file, name))),
+            Outgoing::Upload { file, name } | Outgoing::Video { file, name } => {
+                ("", &none, Some(Upload::file(file, name)))
+            }
             Outgoing::Voice {
                 file, name, lead, ..
             } => ("", lead, Some(Upload::file(file, name))),

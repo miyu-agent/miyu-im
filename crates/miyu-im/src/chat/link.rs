@@ -82,6 +82,14 @@ pub enum Outgoing<'a> {
         /// 文件名。
         name: &'a str,
     },
+    /// 一段视频（施工 I-356，12-18 项目主人：视频照视频发，别当文件）：`file` 是本机文件的路径（她用 `qq_send` 传的，钉在
+    /// `outbox/` 里那一份），文件名 `name`。QQ 照视频段发，群里点开就能播；没有视频消息的平台照文件发。
+    Video {
+        /// 视频。
+        file: &'a str,
+        /// 文件名。
+        name: &'a str,
+    },
     /// 一段她说的话合成的语音（施工 I-250，核心 SD-1：工具结果 `sent` 里 `voice: true` 的那一段）：平台照自己的语音消息发（QQ 的
     /// 语音段、Telegram 的 `sendVoice`），不是文件。`file` 写成 `base64://…`，`media_type` 是音频的格式（`audio/mpeg`……），
     /// 文件名 `name`（照文件发的平台用）。她先指定了引用、@ 的（施工 I-315）带在 `lead` 里：语音自己带得了的平台（Telegram）带在

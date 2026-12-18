@@ -99,7 +99,9 @@ impl Link for Bot {
                 upload(Upload::image(file, self.caption(lead))),
                 quoted(lead),
             ),
-            Outgoing::Upload { file, name } => (upload(Upload::document(file, name)), None),
+            Outgoing::Upload { file, name } | Outgoing::Video { file, name } => {
+                (upload(Upload::document(file, name)), None)
+            }
             Outgoing::Voice {
                 file,
                 media_type,

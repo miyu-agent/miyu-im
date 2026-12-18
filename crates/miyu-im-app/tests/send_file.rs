@@ -2,7 +2,7 @@
 //! im 状态目录的 `qq/outbox/`，把那一份的路径交给 NapCat 的 `upload_group_file`（不读进来、不转 base64），当场答在传了，传完删掉。
 //! 工作区外面的：群友叫的不传，答不是工作区里的文件；主人本人叫的、完全放开的会话照传（施工 LV-4，项目主人 11-10 定），交的也是
 //! 钉进 `outbox/` 的那一份，传完删的不是原文件。哪个系统都传（施工 I-185 下下，项目主人 11-10：别管什么身份）。图（四种扩展名）
-//! 读进来照图片段发（施工 I-354）。
+//! 读进来照图片段发（施工 I-354）；视频（mp4、mov、m4v）先照视频段发，QQ 不收的再照文件传（施工 I-356）。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use tokio::sync::oneshot;
 use crate::support::group::*;
 use crate::support::platform::{GROUP, MEMBER, venue};
 use crate::support::speaking::{Line, Lines};
+use crate::support::videos;
 use crate::support::*;
 
 /// 假 NapCat 认得的群成员：她自己、终端管理员、一个群友。
@@ -260,5 +261,71 @@ async fn a_picture_goes_out_as_a_picture_not_a_file() {
         "钉住的那一份的原样"
     );
     until_logged(&home.root, |log| log.contains("kind=image")).await;
+    stopped(home).await;
+}
+
+/// 群友叫她传 `out/<name>`（内容 `bytes`，她调 `qq_send` 的参数是 `args`）：交回数据根、假 NapCat。
+async fn sends_one(name: &str, args: &'static str, bytes: &[u8]) -> (Home, Answering) {
+    let (release, hold) = oneshot::channel();
+    let lines = Lines::new([
+        Line::uses("", "qq_send", args).released_by(hold),
+        Line::says("好了"),
+    ]);
+    let (home, napcat, _) =
+        started_showing(Arc::new(lines), RULES, |napcat| napcat.answering(MEMBERS)).await;
+    napcat.send(group_frame(
+        GROUP,
+        MEMBER,
+        1,
+        json!([at(BOT), plain(" 传一下")]),
+        ("小明", "member"),
+    ));
+    let cwd = until_group_cwd(&home).await;
+    std::fs::create_dir_all(cwd.join("out")).expect("建得了目录");
+    std::fs::write(cwd.join("out").join(name), bytes).expect("写得进");
+    release.send(()).expect("还在等");
+    (home, napcat)
+}
+
+/// 下一个发视频段的动作。
+async fn next_video(napcat: &mut Answering) -> Value {
+    loop {
+        let action = napcat.action().await;
+        if action["params"]["message"][0]["type"] == "video" {
+            return action;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_video_goes_out_as_a_video_not_a_file() {
+    // 施工 I-356（12-18 项目主人：视频照视频发）：mp4 照视频段发，路径是钉住的那一份，不调 `upload_group_file`。
+    let (home, mut napcat) = sends_one("clip.MP4", r#"{"files":["out/clip.MP4"]}"#, b"mp4").await;
+    let video = next_video(&mut napcat).await;
+    assert_eq!(video["action"], "send_group_msg");
+    assert_eq!(video["params"]["group_id"], GROUP);
+    let file = PathBuf::from(
+        video["params"]["message"][0]["data"]["file"]
+            .as_str()
+            .expect("是路径"),
+    );
+    assert!(file.starts_with(outbox(&home)), "{}", file.display());
+    until_logged(&home.root, |log| log.contains("kind=video")).await;
+    assert!(!file.exists(), "发完删掉钉住的那一份");
+    while let Some(action) = napcat.pending() {
+        assert_ne!(action["action"], "upload_group_file", "视频不再传成文件");
+    }
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn a_video_qq_will_not_take_is_uploaded_as_a_file() {
+    // 施工 I-356：QQ 不收的（假 NapCat 照大于 `videos::LARGEST` 的回失败）照文件再传，钉住的那一份传完才删。
+    let large = vec![0_u8; usize::try_from(videos::LARGEST).expect("放得下") + 1];
+    let (home, mut napcat) = sends_one("clip.mp4", r#"{"files":["out/clip.mp4"]}"#, &large).await;
+    next_video(&mut napcat).await;
+    let upload = next_upload(&mut napcat).await;
+    assert_eq!(upload["params"]["name"], "clip.mp4");
+    until_logged(&home.root, |log| log.contains("kind=file")).await;
     stopped(home).await;
 }
