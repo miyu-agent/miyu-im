@@ -65,7 +65,9 @@ pub const MEMBERS: &[Member] = &[
 pub const RANKS: &[Rank] = &[(OWNER, "owner"), (BOT, "admin")];
 
 /// 照 NapCat 回、桥调的平台动作。
-pub const PLATFORM: [&str; 8] = [
+pub const PLATFORM: [&str; 10] = [
+    "get_group_blacklist",
+    "delete_group_blacklist",
     "delete_group_file",
     "delete_msg",
     "set_group_card",

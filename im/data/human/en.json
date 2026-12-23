@@ -4,6 +4,7 @@
     "qq_recall": { "name": "Recall" },
     "qq_mute": { "name": "Mute", "subject": "seconds" },
     "qq_kick": { "name": "Kick" },
+    "qq_unblock": { "name": "Unblock" },
     "qq_contacts": { "name": "View contacts", "subject": "query" },
     "qq_group_files": { "name": "View group files", "subject": "file" },
     "qq_react": { "name": "React", "subject": "emoji" },

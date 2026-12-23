@@ -214,6 +214,7 @@ pub(super) fn event(record: &Record) -> String {
         (Action::Unmute, _) => format!("unmuted {who}"),
         (Action::Kick, _) if record.block => format!("removed {who}, blocked from joining again"),
         (Action::Kick, _) => format!("removed {who}"),
+        (Action::Unblock, _) => format!("unblocked {who}"),
         (Action::Join, _) => match record.verdict {
             Some(Verdict::Approve) => format!("approved the join request from {who}"),
             Some(Verdict::Reject) => format!("rejected the join request from {who}"),

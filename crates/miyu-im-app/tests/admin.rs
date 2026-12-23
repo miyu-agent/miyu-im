@@ -69,7 +69,7 @@ async fn mute_keeps_to_the_range_and_to_groups_where_group_admin_is_on() {
         missing("qq_moderation_log"),
         "查记录同禁言"
     );
-    let admin = ["qq_mute", "qq_kick", "qq_moderation_log"];
+    let admin = ["qq_mute", "qq_kick", "qq_moderation_log", "qq_unblock"];
     let offered = |request: &miyu_kernel::request::Request| -> Vec<String> {
         request
             .tools
@@ -81,8 +81,8 @@ async fn mute_keeps_to_the_range_and_to_groups_where_group_admin_is_on() {
     let requests = lines.requests();
     assert_eq!(
         offered(&requests[0]),
-        ["qq_kick", "qq_moderation_log", "qq_mute"],
-        "开着的时候三件都在（照名字排）"
+        ["qq_kick", "qq_moderation_log", "qq_mute", "qq_unblock"],
+        "开着的时候四件都在（照名字排）"
     );
     for request in &requests[4..] {
         assert!(

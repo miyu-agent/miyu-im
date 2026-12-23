@@ -77,7 +77,7 @@ async fn done(call: &Call, act: &Act) -> Value {
     let owner = match crate::onebot::fresh_member(link.as_ref(), &group, &call.bot).await {
         Ok(Some(me)) if admin::ranked(me.rank) => me.rank == Some(Rank::Owner),
         Ok(_) => return call.answers.say(ADMIN_OFF, &[], true),
-        Err(error) => return said(call, None, undone(error)),
+        Err(error) => return said(call, &undone(error)),
     };
     let mut outcomes = Vec::new();
     for user in users {
@@ -133,42 +133,55 @@ fn success_said(call: &Call, act: &Act, user: Id) -> Said {
 }
 
 /// 没做成给人看的那一句（施工 I-344）：同 [`undone_text`] 的字段。
-fn undone_said(call: &Call, user: Option<Id>, Undone(why, detail): &Undone) -> Option<Said> {
-    let who = user.map(|user| who(call, user)).unwrap_or_default();
+fn undone_said(call: &Call, who: &str, Undone(why, detail): &Undone) -> Option<Said> {
     let detail = detail.as_deref().unwrap_or_default();
-    call.answers
-        .said(why, &[("who", who.as_str()), ("detail", detail)])
+    call.answers.said(why, &[("who", who), ("detail", detail)])
 }
 
-/// 没做成说的那一句的字：带对谁（`user` 是空的：整次没做）、平台说的原因。
-fn undone_text(call: &Call, user: Option<Id>, Undone(why, detail): &Undone) -> String {
-    let who = user.map(|user| who(call, user)).unwrap_or_default();
+/// 没做成说的那一句的字：带对谁（`who` 是空的：整次没做）、平台说的原因。
+fn undone_text(call: &Call, who: &str, Undone(why, detail): &Undone) -> String {
     let detail = detail.as_deref().unwrap_or_default();
-    call.answers
-        .text(why, &[("who", who.as_str()), ("detail", detail)])
+    call.answers.text(why, &[("who", who), ("detail", detail)])
 }
 
-/// 没做成答的那一句。
-fn said(call: &Call, user: Option<Id>, undone: Undone) -> Value {
-    let human = undone_said(call, user.clone(), &undone);
+/// 整次没做成答的那一句。
+pub(super) fn said(call: &Call, undone: &Undone) -> Value {
+    let human = undone_said(call, "", undone);
     call.answers
-        .result(undone_text(call, user, &undone), true, human.as_ref())
+        .result(undone_text(call, "", undone), true, human.as_ref())
 }
 
-/// 答的那一句（施工 I-17）：一个人的照原来的一句；几个人的头一行是成了几个，一人一行接在后面（成了的照成了的那一句，没成的那一句
-/// 里没写是谁的前面写上）。都没成的算出错。
+/// 禁言、踢人答的那一句（[`each`]）：人照这个群缓存着的名字写。
 fn answered(call: &Call, act: &Act, outcomes: &[(Id, Result<(), Undone>)]) -> Value {
+    each(
+        call,
+        outcomes,
+        |user| who(call, user.clone()),
+        |user| {
+            let said = success_said(call, act, user.clone());
+            (success(call, act, user.clone()), Some(said))
+        },
+    )
+}
+
+/// 对几个人做完答的那一句（施工 I-17；I-357 起移出黑名单同用）：一个人的照原来的一句；几个人的头一行是成了几个，一人一行接在后面
+/// （成了的照 `success` 给的模型看的、人看的两句，没成的那一句里没写是谁的前面写上 `who`）。都没成的算出错。
+pub(super) fn each(
+    call: &Call,
+    outcomes: &[(Id, Result<(), Undone>)],
+    who: impl Fn(&Id) -> String,
+    success: impl Fn(&Id) -> (String, Option<Said>),
+) -> Value {
     if let [(user, outcome)] = outcomes {
         return match outcome {
-            Ok(()) => call.answers.result(
-                success(call, act, user.clone()),
-                false,
-                Some(&success_said(call, act, user.clone())),
-            ),
+            Ok(()) => {
+                let (text, said) = success(user);
+                call.answers.result(text, false, said.as_ref())
+            }
             Err(undone) => call.answers.result(
-                undone_text(call, Some(user.clone()), undone),
+                undone_text(call, &who(user), undone),
                 true,
-                undone_said(call, Some(user.clone()), undone).as_ref(),
+                undone_said(call, &who(user), undone).as_ref(),
             ),
         };
     }
@@ -176,10 +189,10 @@ fn answered(call: &Call, act: &Act, outcomes: &[(Id, Result<(), Undone>)]) -> Va
         .iter()
         .map(|(user, outcome)| {
             let line = match outcome {
-                Ok(()) => success(call, act, user.clone()),
+                Ok(()) => success(user).0,
                 Err(undone) => {
-                    let who = who(call, user.clone());
-                    let sentence = undone_text(call, Some(user.clone()), undone);
+                    let who = who(user);
+                    let sentence = undone_text(call, &who, undone);
                     match sentence.contains(&who) {
                         true => sentence,
                         false => format!("{who}: {sentence}"),
@@ -211,9 +224,6 @@ fn answered(call: &Call, act: &Act, outcomes: &[(Id, Result<(), Undone>)]) -> Va
 /// 对 `user` 做成了的禁言、解禁、踢人记进这个群的管理记录（施工 Q-2）：对谁、那时叫什么、她给的理由、谁让她做的（施工 I-17）；记录
 /// 开关关了的不记。
 async fn recorded(call: &Call, act: &Act, user: Id) {
-    if !admin::recording(&call.config) {
-        return;
-    }
     let (group, action, seconds, block) = match act.clone() {
         Act::Mute {
             group, seconds: 0, ..
@@ -222,12 +232,32 @@ async fn recorded(call: &Call, act: &Act, user: Id) {
         Act::Kick { group, block, .. } => (group, records::Action::Kick, None, block),
         _ => return,
     };
-    let named = |user: Id| call.names.get(&user).and_then(|name| clean(name, NAME));
+    let name = call.names.get(&user).and_then(|name| clean(name, NAME));
+    kept(call, group, (user, name), (action, seconds, block)).await;
+}
+
+/// 移出群黑名单的 `user`（昵称 `name`，没有的是空的）记进这个群 `group` 的管理记录（施工 I-357）。
+pub(super) async fn unblocked(call: &Call, group: Id, user: Id, name: &str) {
+    let name = Some(name.to_string()).filter(|name| !name.is_empty());
+    let what = (records::Action::Unblock, None, false);
+    kept(call, group, (user, name), what).await;
+}
+
+/// 记一条 AI 做的：对谁（号、名字）、做了什么（动作、几秒、拉没拉黑）、她给的理由。记录开关关了的不记。
+async fn kept(
+    call: &Call,
+    group: Id,
+    (user, name): (Id, Option<String>),
+    (action, seconds, block): (records::Action, Option<u64>, bool),
+) {
+    if !admin::recording(&call.config) {
+        return;
+    }
     let record = records::Record {
         at: records::now(),
         action,
-        user: user.clone(),
-        name: named(user),
+        user,
+        name,
         by: records::By::Ai,
         seconds,
         reason: call.args["reason"]
