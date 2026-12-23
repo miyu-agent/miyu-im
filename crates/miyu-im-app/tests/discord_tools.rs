@@ -171,6 +171,22 @@ async fn dc_mention_pings_only_the_named_person_who_has_spoken() {
 }
 
 #[tokio::test]
+async fn what_was_said_while_cut_off_is_answered_after_resuming() {
+    // 续接时 Discord 补发断着的时候的事（施工 I-358）。慢机器上心跳赶不及也会断一下，上面几条测试靠的就是这样不丢。
+    let fake = FakeDiscord::start(true).await;
+    let home = started_after_alice(&fake, Script::new([Play::Says("在的")])).await;
+    fake.cut();
+    fake.dispatch(
+        "MESSAGE_CREATE",
+        said("1300000000000000051", CHANNEL, &calling("在吗")),
+    );
+    let (channel, sent) = fake.until_message(1).await;
+    assert_eq!(channel, CHANNEL, "{sent}");
+    assert_eq!(sent["content"], "在的", "{sent}");
+    home.stop_extensions().await;
+}
+
+#[tokio::test]
 async fn dc_chat_history_finds_what_was_said_in_this_channel() {
     let fake = FakeDiscord::start(true).await;
     let script = Script::new([
