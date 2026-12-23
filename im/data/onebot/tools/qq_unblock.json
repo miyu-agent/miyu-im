@@ -1,0 +1,4 @@
+{
+  "description": "List who is blocked from this group, or unblock users.",
+  "parameters": {"type":"object","properties":{"users":{"type":"array","items":{"type":"integer"}}}}
+}

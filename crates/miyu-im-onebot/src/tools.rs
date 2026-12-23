@@ -30,6 +30,7 @@ mod react;
 mod target;
 #[cfg(test)]
 mod tests;
+mod unblock;
 
 /// 「这一轮不说话」（施工 O-26，「提供者和不说话」第 3 条）：im 的读的一头当场答，她的回复里有这件的调用块，这一轮就不发了。
 pub const SKIP_REPLY: &str = "qq_skip_reply";
@@ -51,6 +52,9 @@ pub const POKE: &str = "qq_poke";
 
 /// 踢人（施工 Q-2，群管理）：只给群。
 pub const KICK: &str = "qq_kick";
+
+/// 看群黑名单、移出去（施工 I-357，群管理）：只给群。
+pub const UNBLOCK: &str = "qq_unblock";
 
 /// 查管理记录（施工 Q-4，群管理）：只给群。
 pub const MODERATION_LOG: &str = "qq_moderation_log";
@@ -116,7 +120,7 @@ const EVERYWHERE: &[&str] = &["local", "private", "group"];
 
 /// 有哪几件，照登记的先后。撤回、禁言、戳一戳在平台上留下后果，`avatar` 在平台上取东西、写进这个会话的工作区，都是在场所里做的事
 /// （`venue`）；`members` 只读。
-const TOOLS: [Decl; 21] = [
+const TOOLS: [Decl; 22] = [
     Decl {
         name: SKIP_REPLY,
         access: Access::Read,
@@ -134,6 +138,11 @@ const TOOLS: [Decl; 21] = [
     },
     Decl {
         name: KICK,
+        access: Access::Venue,
+        venues: &["group"],
+    },
+    Decl {
+        name: UNBLOCK,
         access: Access::Venue,
         venues: &["group"],
     },
@@ -225,7 +234,7 @@ const TOOLS: [Decl; 21] = [
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 82] = [
+const ANSWERS: [(&str, &[&str]); 86] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -272,6 +281,10 @@ const ANSWERS: [(&str, &[&str]); 82] = [
     ("admin-off", &[]),
     ("kicked", &["who"]),
     ("kicked-blocked", &["who"]),
+    ("blocked", &["shown", "total", "list"]),
+    ("no-blocked", &[]),
+    ("unblocked", &["who"]),
+    ("not-blocked", &["who"]),
     ("log-events", &["shown", "total"]),
     ("log-ranking", &["period"]),
     ("log-empty", &[]),
@@ -414,9 +427,9 @@ impl ToolSet for QqTools {
     }
 
     fn plugin(&self, tool: &str) -> Option<&'static str> {
-        // 群管理的三件（施工 S-1 上c，核心 O-60）、查询信息的八件（施工 I-44、I-91）：插件在这个场所关着的，工具表里没有它们。
+        // 群管理的四件（施工 S-1 上c，核心 O-60；I-357 加移出黑名单）、查询信息的八件（施工 I-44、I-91）：插件在这个场所关着的，工具表里没有它们。
         match tool {
-            MUTE | KICK | MODERATION_LOG => Some(crate::admin::ID),
+            MUTE | KICK | UNBLOCK | MODERATION_LOG => Some(crate::admin::ID),
             GLANCE => Some(miyu_im::toolset::GLANCE_PLUGIN),
             tool if LOOKUPS.contains(&tool) => Some(crate::lookups::ID),
             _ => None,
@@ -427,7 +440,8 @@ impl ToolSet for QqTools {
         // 群管理的工具照它的开关（施工 Q-1、Q-2），查询信息照它的总开关（施工 I-44、I-91）。
         match tool {
             MUTE => crate::admin::offers_mute(config),
-            KICK => crate::admin::offers_kick(config),
+            // 拉黑是踢人带的，解开跟着踢人的开关。
+            KICK | UNBLOCK => crate::admin::offers_kick(config),
             MODERATION_LOG => crate::admin::offers_log(config),
             tool if LOOKUPS.contains(&tool) => crate::lookups::offers(config),
             _ => true,
@@ -437,6 +451,7 @@ impl ToolSet for QqTools {
     fn plan(&self, call: Call) -> Planned {
         match call.tool.as_str() {
             RECALL | MUTE | POKE | KICK => acting::acting(call),
+            UNBLOCK => unblock::unblock(call),
             MODERATION_LOG => log::log(call),
             CONTACTS => contacts::contacts(self.members, call),
             GROUP_FILES => group_files::group_files(self, call),

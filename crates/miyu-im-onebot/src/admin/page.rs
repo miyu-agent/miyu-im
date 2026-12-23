@@ -112,6 +112,11 @@ fn item(records: &[Record], index: usize, now: u64) -> Value {
             &format!("Removed {name}"),
             &format!("{name} を退出"),
         ),
+        (Action::Unblock, _) => fitted(
+            &format!("取消拉黑 {name}"),
+            &format!("Unblocked {name}"),
+            &format!("{name} の参加拒否を解除"),
+        ),
         (Action::Join, _) => fitted(
             &format!("入群申请 {name}"),
             &format!("Join request from {name}"),

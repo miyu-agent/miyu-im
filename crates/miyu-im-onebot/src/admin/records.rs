@@ -65,6 +65,8 @@ pub(crate) enum Action {
     Unmute,
     /// 移出群。
     Kick,
+    /// 移出群黑名单（施工 I-357）。
+    Unblock,
     /// 入群审批（施工 Q-7）：对谁是申请人，理由是 AI 给申请人的那一句。
     Join,
 }

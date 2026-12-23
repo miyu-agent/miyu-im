@@ -14,6 +14,7 @@ pub mod group;
 pub mod head;
 pub mod shipped;
 pub use shipped::*;
+pub mod blocking;
 pub mod booted;
 pub mod bot_api;
 pub mod discord;

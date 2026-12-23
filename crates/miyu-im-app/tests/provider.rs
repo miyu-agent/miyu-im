@@ -61,6 +61,7 @@ pub fn shipped_tools() -> Value {
         entry("qq_recall", "venue", both),
         admin(entry("qq_mute", "venue", group)),
         admin(entry("qq_kick", "venue", group)),
+        admin(entry("qq_unblock", "venue", group)),
         admin(entry("qq_moderation_log", "read", everywhere)),
         entry("qq_poke", "venue", both),
         lookup(entry("qq_fetch_media", "venue", everywhere)),

@@ -65,8 +65,8 @@ tools = ["qq_mention", "qq_quote", "qq_react", "qq_poke", "qq_recall", "qq_skip_
 
 [features.im-admin]
 name = { en = "Group admin", zh = "群管理", ja = "グループ管理" }
-summary = { en = "Mute and kick", zh = "禁言、踢人", ja = "ミュート、退出させる" }
-tools = ["qq_mute", "qq_kick"]
+summary = { en = "Mute, kick and unblock", zh = "禁言、踢人、取消拉黑", ja = "ミュート、退出、参加拒否の解除" }
+tools = ["qq_mute", "qq_kick", "qq_unblock"]
 
 # 对话以外调模型的两处（施工 I-42，核心 Q-3）：照档位从固定池取，人不用为它们另配模型；场所卡片上配了判断模型的照卡片。
 [[side]]

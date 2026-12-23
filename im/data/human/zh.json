@@ -4,6 +4,7 @@
     "qq_recall": { "name": "撤回" },
     "qq_mute": { "name": "禁言", "subject": "seconds" },
     "qq_kick": { "name": "踢人" },
+    "qq_unblock": { "name": "取消拉黑" },
     "qq_contacts": { "name": "查看通讯录", "subject": "query" },
     "qq_group_files": { "name": "查看群文件", "subject": "file" },
     "qq_react": { "name": "贴表情", "subject": "emoji" },

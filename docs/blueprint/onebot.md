@@ -240,7 +240,7 @@ tools = ["qq_chat_history", "qq_fetch_media", "qq_avatar", "qq_members", "qq_not
 
 [features.im-admin]
 name = { en = "Group admin", zh = "群管理", ja = "グループ管理" }
-tools = ["qq_mute", "qq_kick", "qq_moderation_log"]
+tools = ["qq_mute", "qq_kick", "qq_unblock", "qq_moderation_log"]
 
 [page]
 dir = "page"
@@ -1385,6 +1385,8 @@ O-36（2026-10-11；施工单 `O-36-群里的支线.md`「要拍板的」六条�
 **改群名片**（I-36，2026-10-23 项目主人定：她自己的、别人的都能改，「让它自己判断就行，这个没什么危害不用做限制」）：一件工具 `qq_set_card {user?, card}`（驱动的 `tools/card.rs`），只给群，`access` 是 `venue`。没写 `user` 的改她自己的，写了的改那个人的；`card` 去掉首尾空白，空的是清掉，最多 60 个字，写错的答 `bad-args`。调 `set_group_card`，成不成由 QQ 说（她不是管理员、改的是群主和管理员的被拒，照原话答 `failed`）；成了的答 `renamed-me {card}`、`renamed {who, card}`。不放进群管理插件的开关里。QQ 昵称、群名、专属头衔不做。
 
 **查询信息**（I-44 做成群聊记录、群资料两个插件；I-91 并成一个，项目主人 10-30 定照后果分，和预设里的功能「查询信息」同一批）：驱动带的 im 插件，同群管理（`crate::lookups`）。`im-qq-lookup` 管只读的八件（`crate::tools::LOOKUPS`）：`qq_chat_history`、`qq_fetch_media`、`qq_avatar`、`qq_members`、`qq_notices`、`qq_group_files`、`qq_contacts`、`qq_activity_ranking`。登记时这几件带 `plugin`（核心 O-60），一个场所里插件关着的，那个场所的工具表里没有它们；总开关 `im.qq.lookup_on`（藏起来，在插件页里开关，进驱动配置项的名单 `settings::NAMES`），关了的不登记、改的时候重新登记。出厂开着，没有自己的页面和方法。「说话」那几件（不回复、发消息、引用、艾特、戳、贴表情、撤回、改群名片，预设里的「聊天动作」）不归插件，场所里一直有。 查聊天记录一次列最新的 30 条，更早还有的末尾一行 `history-more {msg}` 叫她拿最旧那条的编号写 `to=`：`to` 写消息编号的是「到这一条为止、不含它」（照库里的先后比，同一分钟的也翻得过去；施工 I-299，12-05 她照时间段往前翻一段话题查了 17 次）。工具面预算只剩几个字节，不另加参数。发言排行 `days` 认 1 到 30，答的先说哪几天（按日历天、今天写到现在为止，有记录以前的日子不算）、全群合计几条几个人、每天几条，再列前几名（施工 I-301，12-06 群里问「最近 15 天每天多少条」她答不上，被追问又把两天前查的对的数认成记错了）。旧的两个插件的开关（卡片上的、总开关）由仓库外的搬家脚本合成这一个：两个都开着才开。
+
+**群黑名单**（I-357，2026-12-23 项目主人定：踢人时拉黑的要能解开）：一件工具 `qq_unblock {users?}`（驱动的 `tools/unblock.rs`），只给群，`access` 是 `venue`，归群管理（插件在这个群开着、她是管理员才做，跟着踢人的开关登记）。黑名单是 QQ 自己存的那一份，别的管理员踢黑的也在里面。没写 `users` 的列出来（最多写 50 个，答 `blocked {total, shown, list}`、`no-blocked`）；写了的（最多 32 个）先取一遍名单，不在上面的答 `not-blocked`、不交给 QQ，在的一次移出去，答 `unblocked`，QQ 说没移成的答 `failed`，几个人的照禁言、踢人的拼法。移出去只是能重新申请加群。成了的记进管理记录（动作 `unblock`，带名单上的昵称、`reason`），不算进排行。用的是 SnowLuma 的 `get_group_blacklist {group_id, start}`（回 `{members: [{user_id, nickname}], next_start}`，翻到空的一页、`next_start` 不往前走为止，最多 20 页）和 `delete_group_blacklist {group_id, user_id: [号]}`（回 `{failed: [号]}`）；OneBot 标准里没有，没有它们的实现（NapCat）回失败，照原话答。
 
 **读群公告**（I-37，2026-10-23 项目主人定）：一件工具 `qq_notices`（驱动的 `tools/notices.rs`），没有参数，只给群，`access` 是 `read`。调 NapCat 的 `_get_group_notice {group_id}`，新的在前、最多 10 条，一条 `[日期（UTC） 名字] 正文`（正文整条给（I-254，原来最多 500 个字）、换行写成空格、洗掉控制字符；名字照这个群缓存着的，没有的写号；读不出正文的不列），`; ` 隔开，答 `notices {count, list}`；没有的答 `no-notices`；NapCat 拒了的照原话答 `failed`。只读，不发公告。
 

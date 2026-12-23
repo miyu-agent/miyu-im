@@ -21,6 +21,7 @@ mod admin_approval;
 mod admin_kick;
 mod admin_spam;
 mod admin_sync;
+mod admin_unblock;
 mod apply;
 mod backfill;
 mod backstage;
