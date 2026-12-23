@@ -80,12 +80,15 @@ async fn requests_are_approved_rejected_or_held_and_recorded() {
         first.get("max_tokens").is_none() && first.get("max_completion_tokens").is_none(),
         "入群审批请求不应设输出上限：{first}"
     );
+    // 记录在答完平台以后才写，几个申请各办各的：等上一条记好再来下一个，先后才定得下（施工 I-358）。
+    records(&home, 1).await;
     applies(&napcat, 50002, "问题：暗号\n答案：随便", "f2");
     let rejected = next_platform(&mut napcat).await;
     assert_eq!(
         rejected["params"],
         json!({"flag": "f2", "sub_type": "add", "approve": false, "reason": "暗号不对"})
     );
+    records(&home, 2).await;
     // 读不出来、重试一次还读不出来：留待人工，不处理。
     applies(&napcat, 50003, "", "f3");
     let written = records(&home, 3).await;

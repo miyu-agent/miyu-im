@@ -4,7 +4,7 @@
 //!   （[`FakeDiscord::content`]）和在几个服务器里，`GET /gateway/bot` 答假 Gateway 的地址，别的答 `{}`。每次调用记下方法、路径、
 //!   参数（[`FakeDiscord::calls`]）。一个请求一条连接，答完就关。
 //! - Gateway：连进来先发 Hello（心跳间隔 [`BEAT`] 毫秒，真的四十几秒，测试不等那么久）。报到的令牌不对关 4004；要了读消息内容、
-//!   后台又没让的（[`FakeDiscord::refuse_content`]）关 4014；成了发 `READY`。续接的发 `RESUMED`。心跳回 ACK。收到的每一帧记下
+//!   后台又没让的（[`FakeDiscord::refuse_content`]）关 4014；成了发 `READY`。续接的先补发它没收到的，再发 `RESUMED`。心跳回 ACK。收到的每一帧记下
 //!   （[`FakeDiscord::heard`]）。测试能把连着的那一条掐断（[`FakeDiscord::cut`]）、照关闭码关（[`FakeDiscord::close`]）、交一件事
 //!   （[`FakeDiscord::dispatch`]）。
 
@@ -12,16 +12,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::DC_TOKEN;
+
+mod gateway;
 
 /// 机器人的号（雪花号，是字）。
 pub const BOT_ID: &str = "1100000000000000001";
@@ -38,8 +36,8 @@ enum Order {
     Cut,
     /// 照关闭码关。
     Close(u16),
-    /// 交一件事。
-    Dispatch(String, Value),
+    /// 有新的事要交（[`State::events`]）。
+    Deliver,
 }
 
 #[derive(Default)]
@@ -56,6 +54,8 @@ struct State {
     live: Option<mpsc::UnboundedSender<Order>>,
     /// 发出去的序号。
     seq: u64,
+    /// 测试交的事，带着序号：断着的时候交的，续接时补发。
+    events: Vec<(u64, Value)>,
     /// 经 REST 发了几条消息。
     sent: u64,
     /// 取得到的消息：`/channels/<频道>/messages/<编号>` → 内容。
@@ -101,7 +101,7 @@ impl FakeDiscord {
         let serving = fake.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = socket.accept().await {
-                tokio::spawn(session(stream, serving.clone()));
+                tokio::spawn(gateway::session(stream, serving.clone()));
             }
         });
         fake
@@ -186,9 +186,16 @@ impl FakeDiscord {
         self.order(Order::Close(code));
     }
 
-    /// 给连着的那一条交一件事。
+    /// 交一件事。正好断着的（慢机器上心跳赶不及 [`BEAT`] 毫秒，桥当断了重连）不丢：续接时补发，同真的。
     pub fn dispatch(&self, kind: &str, data: Value) {
-        self.order(Order::Dispatch(kind.to_string(), data));
+        {
+            let mut state = self.lock();
+            state.seq += 1;
+            let seq = state.seq;
+            let frame = json!({"op": 0, "t": kind, "s": seq, "d": data});
+            state.events.push((seq, frame));
+        }
+        self.order(Order::Deliver);
     }
 
     /// 等到 Gateway 收到的帧里第 `from` 帧（从 0 数）以后有一帧合 `wanted`（最多 30 秒）：交回那一帧。
@@ -406,94 +413,4 @@ fn form(body: &[u8], boundary: &str) -> Value {
         }
     }
     read
-}
-
-/// 一条连进来的 Gateway。
-async fn session(stream: TcpStream, fake: FakeDiscord) {
-    let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
-        return;
-    };
-    let (orders, mut ordered) = mpsc::unbounded_channel();
-    fake.lock().live = Some(orders);
-    let hello = json!({"op": 10, "d": {"heartbeat_interval": BEAT}});
-    if socket.send(Message::text(hello.to_string())).await.is_err() {
-        return;
-    }
-    loop {
-        tokio::select! {
-            frame = socket.next() => {
-                let Some(Ok(Message::Text(text))) = frame else {
-                    return;
-                };
-                let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
-                    continue;
-                };
-                fake.lock().heard.push(frame.clone());
-                let reply = match frame["op"].as_u64() {
-                    Some(1) => json!({"op": 11}),
-                    Some(2) => {
-                        let wants = frame["d"]["intents"].as_u64().unwrap_or_default() & MESSAGE_CONTENT != 0;
-                        let refused = fake.lock().refuse_content;
-                        let code = match (frame["d"]["token"] == DC_TOKEN, wants && refused) {
-                            (false, _) => Some(4004),
-                            (true, true) => Some(4014),
-                            (true, false) => None,
-                        };
-                        if let Some(code) = code {
-                            closed(&mut socket, code).await;
-                            return;
-                        }
-                        let seq = next_seq(&fake);
-                        json!({"op": 0, "t": "READY", "s": seq, "d": {
-                            "session_id": "fake-session",
-                            "resume_gateway_url": fake.gateway,
-                            "guilds": [{"id": "2200000000000000001", "unavailable": true}, {"id": "2200000000000000002", "unavailable": true}],
-                        }})
-                    }
-                    Some(6) => json!({"op": 0, "t": "RESUMED", "s": next_seq(&fake), "d": {}}),
-                    _ => continue,
-                };
-                if socket.send(Message::text(reply.to_string())).await.is_err() {
-                    return;
-                }
-            }
-            order = ordered.recv() => match order {
-                Some(Order::Cut) | None => return,
-                Some(Order::Close(code)) => {
-                    closed(&mut socket, code).await;
-                    return;
-                }
-                Some(Order::Dispatch(kind, data)) => {
-                    let frame = json!({"op": 0, "t": kind, "s": next_seq(&fake), "d": data});
-                    if socket.send(Message::text(frame.to_string())).await.is_err() {
-                        return;
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// 照关闭码 `code` 关：发了关闭帧以后等对方读到、回了关闭（至多一秒）再放下连接。发完就断的话，对方（Windows 上尤其）可能还没读到
-/// 关闭帧就先看到连接被重置，当成掉线（施工 I-313：`content_the_gateway_refuses…` 在 Windows 的 CI 上偶发多报到一次）。
-async fn closed(socket: &mut tokio_tungstenite::WebSocketStream<TcpStream>, code: u16) {
-    if socket.send(closing(code)).await.is_ok() {
-        let drained = async { while let Some(Ok(_)) = socket.next().await {} };
-        drop(tokio::time::timeout(Duration::from_secs(1), drained).await);
-    }
-}
-
-/// 下一个序号。
-fn next_seq(fake: &FakeDiscord) -> u64 {
-    let mut state = fake.lock();
-    state.seq += 1;
-    state.seq
-}
-
-/// 关闭帧。
-fn closing(code: u16) -> Message {
-    Message::Close(Some(CloseFrame {
-        code: CloseCode::from(code),
-        reason: "".into(),
-    }))
 }
