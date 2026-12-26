@@ -1,6 +1,6 @@
 //! 刷屏处理（施工 Q-5、I-348、I-359，设计 02 第一节第 7 条）：真核心拉起真桥、假 NapCat。这个群开了刷屏处理（`groups.json`，出厂关着）：小明自己连着
 //! 发四条一样的话（别人插话不打断），后三条撤回、禁言这个群设的时长，记进管理记录（谁做的是刷屏处理），给会话记一句 `moderated`；
-//! 第四条起只进聊天记录（`backfill`），不判也不开回合，撤回后照常标撤回。话不一样、发得快的一样办；一次发几张照片的不算。没开的
+//! 第四条起只进聊天记录（`backfill`），不判也不开回合，撤回后照常标撤回。话不一样、发得快的一样办；照片连着十张才算。没开的
 //! 群照常。
 
 use rusqlite::Connection;
@@ -34,6 +34,16 @@ fn posts(napcat: &Answering, user: i64, message: i64, text: &str) {
         names(user),
         "member",
     ));
+}
+
+/// `user` 连着发 `messages` 那几张照片，一张一条，普通成员。
+fn photos(napcat: &Answering, user: i64, messages: std::ops::RangeInclusive<i64>) {
+    for message in messages {
+        let photo =
+            json!([{"type": "image", "data": {"file": format!("{message}.jpg"), "sub_type": 0}}]);
+        let names = names(user);
+        napcat.send(group_frame_as(GROUP, user, message, photo, names, "member"));
+    }
 }
 
 /// 这个群的会话里按正常实时消息记下的人说的话的编号（不含 `backfill`）。
@@ -186,18 +196,11 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
 }
 
 #[tokio::test]
-async fn fast_talk_in_different_words_is_a_flood_but_photos_sent_together_are_not() {
+async fn fast_talk_in_different_words_is_a_flood_but_a_few_photos_are_not() {
     let (home, mut napcat) = up(&Lines::new([])).await;
     spam_on(&home, 120);
     // 朋友一次选了六张照片，QQ 拆成一张一条：不管。
-    for message in 1501..=1506 {
-        let photo =
-            json!([{"type": "image", "data": {"file": format!("{message}.jpg"), "sub_type": 0}}]);
-        let names = names(FRIEND);
-        napcat.send(group_frame_as(
-            GROUP, FRIEND, message, photo, names, "member",
-        ));
-    }
+    photos(&napcat, FRIEND, 1501..=1506);
     within("问她的身份", async {
         while !napcat.asked().contains(&BOT) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -227,6 +230,40 @@ async fn fast_talk_in_different_words_is_a_flood_but_photos_sent_together_are_no
     .await;
     assert_eq!(backfilled(&events), ["1515"], "第五条只进记录");
     assert_eq!(heard(&events).len(), 10, "六张照片、前四句照常");
+    no_platform(&mut napcat);
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn ten_photos_in_a_row_are_recalled_and_muted() {
+    let (home, mut napcat) = up(&Lines::new([])).await;
+    spam_on(&home, 120);
+    posts(&napcat, FRIEND, 1600, "在吗");
+    within("问她的身份", async {
+        while !napcat.asked().contains(&BOT) {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    photos(&napcat, MEMBER, 1601..=1610);
+    for message in 1602..=1610 {
+        assert_eq!(
+            napcat.recalled().await,
+            json!({"message_id": message.to_string()})
+        );
+    }
+    let muted = next_platform(&mut napcat).await;
+    assert_eq!(muted["action"], "set_group_ban", "{muted}");
+    assert_eq!(
+        muted["params"],
+        json!({"group_id": GROUP, "user_id": MEMBER, "duration": 120})
+    );
+    let events = until_events(&home.root, &venue(), |events| {
+        !backfilled(events).is_empty() && heard(events).len() >= 10
+    })
+    .await;
+    assert_eq!(backfilled(&events), ["1610"], "第十张只进记录");
     no_platform(&mut napcat);
     stopped(home).await;
 }

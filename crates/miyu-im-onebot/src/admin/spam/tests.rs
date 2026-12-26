@@ -24,14 +24,14 @@ impl Room {
 
     /// 群 31 里 `user` 在第 `at` 毫秒说 `text`，平台没带时刻；编号从 1 接着排。
     fn says(&mut self, user: i64, text: &str, at: u64) -> Option<Flood> {
-        self.sends(user, (text, 0, true), at)
+        self.sends(user, (text, 0, Kind::Said), at)
     }
 
-    /// 同上，`(字, 平台给的时刻, 算不算进快慢)`。
+    /// 同上，`(字, 平台给的时刻, 算哪一种)`。
     fn sends(
         &mut self,
         user: i64,
-        (text, time, paced): (&str, i64, bool),
+        (text, time, kind): (&str, i64, Kind),
         at: u64,
     ) -> Option<Flood> {
         self.message += 1;
@@ -39,7 +39,7 @@ impl Room {
             text,
             message: self.message,
             time,
-            paced,
+            kind,
         };
         let now = self.start + Duration::from_millis(at);
         self.talkers
@@ -76,7 +76,7 @@ fn four_of_the_same_from_one_person_in_the_window_is_a_flood() {
         text: "早安",
         message: 7,
         time: 0,
-        paced: true,
+        kind: Kind::Said,
     };
     let now = room.start + Duration::from_secs(16);
     assert_eq!(
@@ -150,20 +150,60 @@ fn the_pace_is_an_average_and_slower_talk_is_left_alone() {
 }
 
 #[test]
-fn photos_sent_together_do_not_count_towards_the_pace() {
+fn ten_photos_in_a_row_are_a_flood_and_nine_are_not() {
     let mut room = Room::new();
-    for at in 0..9 {
-        assert_eq!(room.sends(7, ("", 0, false), at * 100), None);
+    let mut photo = |at: u64| room.sends(7, ("", 0, Kind::Photo), at);
+    for n in 0..9 {
+        assert_eq!(photo(n * 2_000), None, "第 {} 张", n + 1);
     }
-    // 照片夹在中间：不算，也不打断。
+    assert_eq!(
+        photo(18_000),
+        flood(&[2, 3, 4, 5, 6, 7, 8, 9, 10], true),
+        "头一张留着"
+    );
+    assert_eq!(photo(18_500), flood(&[11], false), "接着发的只撤回");
+    // 停下来以后重新数，再刷一次再禁一次。
+    for n in 0..9 {
+        assert_eq!(photo(60_000 + n * 100), None);
+    }
+    assert!(photo(61_000).is_some_and(|flood| flood.fresh));
+    // 比 2 秒一张慢一点的，发多少都不算。
+    for n in 0..30 {
+        assert_eq!(photo(100_000 + n * 2_001), None, "{n}");
+    }
+}
+
+#[test]
+fn photos_mixed_with_words_count_together_up_to_ten() {
+    let mut room = Room::new();
+    // 照片夹在中间：不算进五条，也不打断。
     for at in 0..4 {
-        assert_eq!(room.says(7, &at.to_string(), 1_000 + at * 1_000), None);
-        assert_eq!(room.sends(7, ("", 0, false), 1_500 + at * 1_000), None);
+        assert_eq!(room.says(7, &at.to_string(), at * 1_000), None);
     }
-    assert_eq!(room.says(7, "五", 5_000), flood(&[12, 14, 16, 18], true));
+    assert_eq!(room.sends(7, ("", 0, Kind::Photo), 3_500), None);
+    assert_eq!(room.says(7, "五", 4_000), flood(&[2, 3, 4, 6], true));
     // 正刷着夹一张照片：接着刷的还是同一次，不再禁一次。
-    assert_eq!(room.sends(7, ("", 0, false), 5_200), None);
-    assert_eq!(room.says(7, "六", 5_400), flood(&[20], false));
+    assert_eq!(room.sends(7, ("", 0, Kind::Photo), 4_200), None);
+    assert_eq!(room.says(7, "六", 4_400), flood(&[8], false));
+    // 另一个人：七张照片、三句话，合起来十条。
+    for n in 0..9 {
+        let kind = if n % 4 == 3 { Kind::Said } else { Kind::Photo };
+        let text = if kind == Kind::Said { "看" } else { "" };
+        assert_eq!(room.sends(8, (text, 0, kind), n * 500), None, "{n}");
+    }
+    assert_eq!(
+        room.says(8, "完", 4_500),
+        flood(&[10, 11, 12, 13, 14, 15, 16, 17, 18], true)
+    );
+    // 一张照片都没有：四句一停，十句在 18 秒里也不算。
+    for n in 0..12 {
+        let at = n / 4 * 9_000 + n % 4;
+        assert_eq!(room.says(6, &n.to_string(), at), None, "{n}");
+    }
+    // 戳一戳不是消息，戳多少下都不算。
+    for n in 0..20 {
+        assert_eq!(room.sends(9, ("", 0, Kind::Poke), n * 100), None);
+    }
 }
 
 #[test]
@@ -172,7 +212,7 @@ fn the_platform_s_clock_wins_over_when_it_arrived() {
     // 断线重连，几分钟里的话一起到：不算。
     for n in 0..8 {
         assert_eq!(
-            room.sends(7, (&n.to_string(), 1_760_000_000 + n * 30, true), 5),
+            room.sends(7, (&n.to_string(), 1_760_000_000 + n * 30, Kind::Said), 5),
             None
         );
     }
@@ -180,11 +220,14 @@ fn the_platform_s_clock_wins_over_when_it_arrived() {
     for n in 0..4_i64 {
         let at = 10_000 + 5_000 * u64::try_from(n).unwrap();
         assert_eq!(
-            room.sends(8, (&n.to_string(), 1_760_000_500 + n, true), at),
+            room.sends(8, (&n.to_string(), 1_760_000_500 + n, Kind::Said), at),
             None
         );
     }
-    assert!(room.sends(8, ("末", 1_760_000_504, true), 60_000).is_some());
+    assert!(
+        room.sends(8, ("末", 1_760_000_504, Kind::Said), 60_000)
+            .is_some()
+    );
 }
 
 #[test]
@@ -204,7 +247,7 @@ fn both_rules_at_once_mute_once() {
 }
 
 #[test]
-fn only_photos_and_pokes_stay_out_of_the_pace() {
+fn photos_and_pokes_are_told_from_the_rest() {
     let media = |kinds: &[MediaKind]| Segments {
         media: kinds
             .iter()
@@ -237,19 +280,19 @@ fn only_photos_and_pokes_stay_out_of_the_pace() {
             poke: poke.then(miyu_im::chat::Poke::default),
         }
     };
-    let paced = |posted: Posted| Said::of(&posted).paced;
-    assert!(paced(posted("你好", Segments::default(), false)));
-    assert!(paced(posted("", media(&[MediaKind::Sticker]), false)));
-    assert!(paced(posted("", media(&[MediaKind::Voice]), false)));
-    assert!(
-        paced(posted("看这个", media(&[MediaKind::Image]), false)),
-        "带字的图是一条一条写的"
-    );
-    assert!(!paced(posted("", media(&[MediaKind::Image]), false)));
-    assert!(!paced(posted(
-        "",
-        media(&[MediaKind::Image, MediaKind::Image]),
-        false
-    )));
-    assert!(!paced(posted("", Segments::default(), true)));
+    let kind = |posted: Posted| Said::of(&posted).kind;
+    for one in [
+        posted("你好", Segments::default(), false),
+        posted("", media(&[MediaKind::Sticker]), false),
+        posted("", media(&[MediaKind::Voice]), false),
+    ] {
+        assert_eq!(kind(one), Kind::Said);
+    }
+    let captioned = posted("看这个", media(&[MediaKind::Image]), false);
+    assert_eq!(kind(captioned), Kind::Said, "带字的图是一条一条写的");
+    for photos in [&[MediaKind::Image][..], &[MediaKind::Image; 2]] {
+        assert_eq!(kind(posted("", media(photos), false)), Kind::Photo);
+    }
+    let poke = posted("", Segments::default(), true);
+    assert_eq!(kind(poke), Kind::Poke);
 }

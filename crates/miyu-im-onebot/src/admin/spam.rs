@@ -2,8 +2,9 @@
 //!
 //! - 话一样：同样的话 [`COUNT`] 次及以上，头一条到这一条在这个群设的时间窗以内。字照去掉首尾空白比；没有字的（只有图、表情）
 //!   不算，也打断连着。
-//! - 发得快：不看内容，连着 [`FAST`] 条，平均 [`PACE`] 秒一条或者更快。表情、语音这些没有字的也算；只有照片的一条不算、也不打断：
-//!   一次选几张照片，QQ 拆成一张一条、一两秒里发完，那不是刷屏。戳一戳不是消息，不算。
+//! - 发得快：不看内容，平均 [`PACE`] 秒一条或者更快，连着 [`FAST`] 条。表情、语音这些没有字的也算。
+//!   只有照片的一条放宽：一次选几张照片，QQ 拆成一张一条、一两秒里发完，不算进这 [`FAST`] 条，也不打断；连着 [`PHOTOS`] 条才算，
+//!   照片和别的混着发的一起数（一张照片都没有的不看这一条）。戳一戳不是消息，不算。
 //!
 //! 刷屏了的：撤回多出来的那几条（头一条留着），禁言（这个群设的时长），记进管理记录（谁做的是刷屏处理），给会话记一句
 //! `moderated`。不让 AI 另开一轮：认出来的那一条起只进聊天记录、不判也不开回合（施工 Q-5、I-348），它只看到那一句。
@@ -32,6 +33,9 @@ pub(crate) const COUNT: usize = 4;
 /// 不看内容，连着发几条要看快慢（施工 I-359，2026-12-26 项目主人定）。
 pub(crate) const FAST: usize = 5;
 
+/// 有只发照片的在里面时，连着发几条要看快慢（施工 I-359，2026-12-26 项目主人定：照片也算，10 条）。
+pub(crate) const PHOTOS: usize = 10;
+
 /// 平均几秒一条或者更快算发得快（施工 I-359，同上：照人打字的极限和网络的延迟定的）。
 const PACE: u32 = 2;
 
@@ -58,8 +62,19 @@ pub(crate) struct Said<'a> {
     pub message: i64,
     /// 平台给的时刻，整数秒；没带的是 0。
     pub time: i64,
-    /// 算不算进快慢：只有照片的、戳一戳的不算（模块的说明）。
-    pub paced: bool,
+    /// 看快慢时算哪一种。
+    pub kind: Kind,
+}
+
+/// 一条消息看快慢时算哪一种（模块的说明）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// 有字的、表情、语音这些：[`FAST`] 条、[`PHOTOS`] 条两边都数。
+    Said,
+    /// 只有照片：只在 [`PHOTOS`] 条里数。
+    Photo,
+    /// 戳一戳：不数。
+    Poke,
 }
 
 impl<'a> Said<'a> {
@@ -73,7 +88,11 @@ impl<'a> Said<'a> {
             text: &posted.text,
             message: posted.message_id,
             time: posted.time,
-            paced: !photos && posted.poke.is_none(),
+            kind: match (posted.poke.is_some(), photos) {
+                (true, _) => Kind::Poke,
+                (false, true) => Kind::Photo,
+                (false, false) => Kind::Said,
+            },
         }
     }
 }
@@ -84,9 +103,21 @@ struct Recent {
     message: i64,
     time: i64,
     at: Instant,
+    /// 只有照片。
+    photo: bool,
 }
 
 impl Recent {
+    /// 此刻 `now` 收到的 `said`。
+    fn of(said: Said<'_>, now: Instant) -> Recent {
+        Recent {
+            message: said.message,
+            time: said.time,
+            at: now,
+            photo: said.kind == Kind::Photo,
+        }
+    }
+
     /// 从 `self` 到 `last` 过了多久：照平台给的时刻算，断线重连补来的一批到得挤，照收到的时刻算会认错；有一头没带时刻的才照
     /// 收到的算。
     fn until(&self, last: &Recent) -> Duration {
@@ -97,13 +128,33 @@ impl Recent {
     }
 }
 
+/// 最近的 `N` 条，看快慢用。
+#[derive(Debug, Default)]
+struct Pace<const N: usize>(VecDeque<Recent>);
+
+impl<const N: usize> Pace<N> {
+    /// 又来了一条：够 `N` 条、平均 [`PACE`] 秒一条或者更快的，交回头一条以外的。
+    fn push(&mut self, sent: Recent) -> Option<Vec<i64>> {
+        if self.0.len() == N {
+            self.0.pop_front();
+        }
+        self.0.push_back(sent);
+        let gaps = u32::try_from(N - 1).unwrap_or(u32::MAX);
+        let quick = self.0.len() == N
+            && self.0.front()?.until(&sent) <= Duration::from_secs(u64::from(PACE * gaps));
+        quick.then(|| self.0.iter().skip(1).map(|sent| sent.message).collect())
+    }
+}
+
 /// 一个群里的一个人。
 #[derive(Debug, Default)]
 struct Talker {
     /// 正连着发的同一句；没有的是上一条没有字。
     streak: Option<Streak>,
-    /// 最近算进快慢的几条，至多 [`FAST`] 条，照先后。
-    recent: VecDeque<Recent>,
+    /// 照片以外的最近几条。
+    said: Pace<FAST>,
+    /// 连照片在内的最近几条。
+    all: Pace<PHOTOS>,
     /// 上一条还在刷屏：接着刷的只撤回，不再禁一次。
     flooding: bool,
 }
@@ -132,10 +183,11 @@ impl Talkers {
     ) -> Option<Flood> {
         let talker = self.0.entry((group, user)).or_default();
         let same = talker.same(said.text.trim(), said.message, now, window);
-        let fast = said.paced.then(|| talker.fast(said, now)).flatten();
+        let still = talker.still(said, now);
+        let fast = talker.fast(said, now);
         if same.is_none() && fast.is_none() {
-            // 照片不算进快慢，也就说明不了他停下来了。
-            talker.flooding &= !said.paced;
+            // 照片、戳一戳接得紧的，说明不了他停下来了。
+            talker.flooding &= said.kind != Kind::Said && still;
             return None;
         }
         let fresh = !std::mem::replace(&mut talker.flooding, true);
@@ -175,27 +227,23 @@ impl Talker {
         (streak.messages.len() >= COUNT).then(|| streak.messages[1..].to_vec())
     }
 
-    /// 又发了一条算进快慢的：最近 [`FAST`] 条平均 [`PACE`] 秒一条或者更快的，交回头一条以外的。
+    /// 又发了一条，看快慢：够数又够快的，交回头一条以外的。两边都够的照连照片在内的那一份，它长。
     fn fast(&mut self, said: Said<'_>, now: Instant) -> Option<Vec<i64>> {
-        if self.recent.len() == FAST {
-            self.recent.pop_front();
-        }
-        self.recent.push_back(Recent {
-            message: said.message,
-            time: said.time,
-            at: now,
-        });
-        let (first, last) = self.recent.front().zip(self.recent.back())?;
-        let gaps = u32::try_from(FAST - 1).unwrap_or(u32::MAX);
-        let quick = self.recent.len() == FAST
-            && first.until(last) <= Duration::from_secs(u64::from(PACE * gaps));
-        quick.then(|| {
-            self.recent
-                .iter()
-                .skip(1)
-                .map(|sent| sent.message)
-                .collect()
-        })
+        let sent = Recent::of(said, now);
+        let few = (said.kind == Kind::Said).then(|| self.said.push(sent));
+        let many = (said.kind != Kind::Poke).then(|| self.all.push(sent));
+        // 一张照片都没有的，只看 [`FAST`] 条那一边：说几句停一停的不算。
+        let photos = self.all.0.iter().any(|sent| sent.photo);
+        many.flatten().filter(|_| photos).or(few.flatten())
+    }
+
+    /// 这一条是不是接着上一条发的：隔得不超过 [`PACE`] 秒。
+    fn still(&self, said: Said<'_>, now: Instant) -> bool {
+        let sent = Recent::of(said, now);
+        self.all
+            .0
+            .back()
+            .is_some_and(|before| before.until(&sent) <= Duration::from_secs(u64::from(PACE)))
     }
 }
 
