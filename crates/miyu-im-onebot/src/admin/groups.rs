@@ -21,7 +21,7 @@ const MUTE: u64 = 600;
 pub(crate) struct Spam {
     /// 开着没有。
     pub on: bool,
-    /// 连着发几次要在多少秒以内才算。
+    /// 同样的话连着发几次要在多少秒以内才算；发得快的（施工 I-359）不看它。
     pub window: u64,
     /// 禁言几秒。
     pub mute: u64,

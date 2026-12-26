@@ -1,6 +1,7 @@
-//! 刷屏处理（施工 Q-5、I-348，设计 02 第一节第 7 条）：真核心拉起真桥、假 NapCat。这个群开了刷屏处理（`groups.json`，出厂关着）：小明自己连着
-//! 发三条一样的话（别人插话不打断），后两条撤回、禁言这个群设的时长，记进管理记录（谁做的是刷屏处理），给会话记一句 `moderated`；
-//! 第三条起只进聊天记录（`backfill`），不判也不开回合，撤回后照常标撤回。没开的群照常。
+//! 刷屏处理（施工 Q-5、I-348、I-359，设计 02 第一节第 7 条）：真核心拉起真桥、假 NapCat。这个群开了刷屏处理（`groups.json`，出厂关着）：小明自己连着
+//! 发四条一样的话（别人插话不打断），后三条撤回、禁言这个群设的时长，记进管理记录（谁做的是刷屏处理），给会话记一句 `moderated`；
+//! 第四条起只进聊天记录（`backfill`），不判也不开回合，撤回后照常标撤回。话不一样、发得快的一样办；照片连着十张才算。没开的
+//! 群照常。
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -33,6 +34,16 @@ fn posts(napcat: &Answering, user: i64, message: i64, text: &str) {
         names(user),
         "member",
     ));
+}
+
+/// `user` 连着发 `messages` 那几张照片，一张一条，普通成员。
+fn photos(napcat: &Answering, user: i64, messages: std::ops::RangeInclusive<i64>) {
+    for message in messages {
+        let photo =
+            json!([{"type": "image", "data": {"file": format!("{message}.jpg"), "sub_type": 0}}]);
+        let names = names(user);
+        napcat.send(group_frame_as(GROUP, user, message, photo, names, "member"));
+    }
 }
 
 /// 这个群的会话里按正常实时消息记下的人说的话的编号（不含 `backfill`）。
@@ -77,7 +88,7 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     let (home, mut napcat) = up(&Lines::new([])).await;
     spam_on(&home, 120);
     posts(&napcat, MEMBER, 1101, "刷屏啦");
-    // 开了刷屏处理的群一有人说话先问她的身份：问到了，第三条才照它定交不交给 im。
+    // 开了刷屏处理的群一有人说话先问她的身份：问到了，第四条才照它定交不交给 im。
     within("问她的身份", async {
         while !napcat.asked().contains(&BOT) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -89,15 +100,19 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     posts(&napcat, MEMBER, 1103, "刷屏啦");
     posts(&napcat, MEMBER, 1104, " 刷屏啦 ");
     posts(&napcat, FRIEND, 1105, "好了");
-    assert_eq!(napcat.recalled().await, json!({"message_id": "1103"}));
-    assert_eq!(napcat.recalled().await, json!({"message_id": "1104"}));
-    napcat.send(group_recall(GROUP, MEMBER, BOT, 1103));
-    napcat.send(group_recall(GROUP, MEMBER, BOT, 1104));
-    let muted = next_platform(&mut napcat).await;
-    // 第四条：只撤回，不再禁一次。
     posts(&napcat, MEMBER, 1106, "刷屏啦");
-    assert_eq!(napcat.recalled().await, json!({"message_id": "1106"}));
-    napcat.send(group_recall(GROUP, MEMBER, BOT, 1106));
+    for message in [1103, 1104, 1106] {
+        assert_eq!(
+            napcat.recalled().await,
+            json!({"message_id": message.to_string()})
+        );
+        napcat.send(group_recall(GROUP, MEMBER, BOT, message));
+    }
+    let muted = next_platform(&mut napcat).await;
+    // 第五条：只撤回，不再禁一次。
+    posts(&napcat, MEMBER, 1107, "刷屏啦");
+    assert_eq!(napcat.recalled().await, json!({"message_id": "1107"}));
+    napcat.send(group_recall(GROUP, MEMBER, BOT, 1107));
     assert_eq!(muted["action"], "set_group_ban", "{muted}");
     assert_eq!(
         muted["params"],
@@ -127,29 +142,29 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     );
     assert_eq!(
         heard(&events),
-        ["1101", "1102", "1103", "1105"],
-        "第三条起不走正常实时消息"
+        ["1101", "1102", "1103", "1104", "1105"],
+        "第四条起不走正常实时消息"
     );
     assert_eq!(
         backfilled(&events),
-        ["1104", "1106"],
-        "第三条与第四条只进记录、不判也不开回合"
+        ["1106", "1107"],
+        "第四条与第五条只进记录、不判也不开回合"
     );
     assert!(
         of_kind(&events, "turn.started").is_empty(),
         "刷屏消息不开回合：{events:#?}"
     );
-    // 聊天记录库里 1101、1103、1104、1106 全在，且 1103/1104/1106 带撤回标记、1101 完好。
+    // 聊天记录库里这五条全在，1101 以外的都带撤回标记。
     until_records(
         &home,
-        "SELECT count(*) FROM messages WHERE msg IN ('1101', '1103', '1104', '1106')",
-        4,
+        "SELECT count(*) FROM messages WHERE msg IN ('1101', '1103', '1104', '1106', '1107')",
+        5,
     )
     .await;
     until_records(
         &home,
-        &format!("SELECT count(*) FROM messages WHERE msg IN ('1103', '1104', '1106') AND recalled_by = 'qq:{BOT}'"),
-        3,
+        &format!("SELECT count(*) FROM messages WHERE msg IN ('1103', '1104', '1106', '1107') AND recalled_by = 'qq:{BOT}'"),
+        4,
     )
     .await;
     until_records(
@@ -171,7 +186,7 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
     .await;
     assert_eq!(record["by"], json!({"kind": "spam"}), "{record}");
     assert_eq!(record["seconds"], 120, "{record}");
-    // 第四条只撤回：等它那一趟办完，没再禁言、没再记。
+    // 第五条只撤回：等它那一趟办完，没再禁言、没再记。
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     no_platform(&mut napcat);
     let lines = std::fs::read_to_string(store(&home).join(format!("admin/{GROUP}.jsonl")))
@@ -181,13 +196,90 @@ async fn a_flood_is_recalled_muted_recorded_and_told_but_not_passed_on() {
 }
 
 #[tokio::test]
+async fn fast_talk_in_different_words_is_a_flood_but_a_few_photos_are_not() {
+    let (home, mut napcat) = up(&Lines::new([])).await;
+    spam_on(&home, 120);
+    // 朋友一次选了六张照片，QQ 拆成一张一条：不管。
+    photos(&napcat, FRIEND, 1501..=1506);
+    within("问她的身份", async {
+        while !napcat.asked().contains(&BOT) {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    // 小明连着说五句不一样的，平台给的时刻是同一秒。
+    for (message, text) in (1511..).zip(["一", "二", "三", "四", "五"]) {
+        posts(&napcat, MEMBER, message, text);
+    }
+    for message in 1512..=1515 {
+        assert_eq!(
+            napcat.recalled().await,
+            json!({"message_id": message.to_string()})
+        );
+    }
+    let muted = next_platform(&mut napcat).await;
+    assert_eq!(muted["action"], "set_group_ban", "{muted}");
+    assert_eq!(
+        muted["params"],
+        json!({"group_id": GROUP, "user_id": MEMBER, "duration": 120})
+    );
+    let events = until_events(&home.root, &venue(), |events| {
+        !backfilled(events).is_empty() && heard(events).len() >= 10
+    })
+    .await;
+    assert_eq!(backfilled(&events), ["1515"], "第五条只进记录");
+    assert_eq!(heard(&events).len(), 10, "六张照片、前四句照常");
+    no_platform(&mut napcat);
+    stopped(home).await;
+}
+
+#[tokio::test]
+async fn ten_photos_in_a_row_are_recalled_and_muted() {
+    let (home, mut napcat) = up(&Lines::new([])).await;
+    spam_on(&home, 120);
+    posts(&napcat, FRIEND, 1600, "在吗");
+    within("问她的身份", async {
+        while !napcat.asked().contains(&BOT) {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    photos(&napcat, MEMBER, 1601..=1610);
+    for message in 1602..=1610 {
+        assert_eq!(
+            napcat.recalled().await,
+            json!({"message_id": message.to_string()})
+        );
+    }
+    let muted = next_platform(&mut napcat).await;
+    assert_eq!(muted["action"], "set_group_ban", "{muted}");
+    assert_eq!(
+        muted["params"],
+        json!({"group_id": GROUP, "user_id": MEMBER, "duration": 120})
+    );
+    let events = until_events(&home.root, &venue(), |events| {
+        !backfilled(events).is_empty() && heard(events).len() >= 10
+    })
+    .await;
+    assert_eq!(backfilled(&events), ["1610"], "第十张只进记录");
+    no_platform(&mut napcat);
+    stopped(home).await;
+}
+
+#[tokio::test]
 async fn a_group_without_spam_handling_is_left_alone() {
     let (home, mut napcat) = up(&Lines::new([])).await;
-    for message in 1201..=1204 {
+    for message in 1201..=1205 {
         posts(&napcat, MEMBER, message, "刷屏啦");
     }
-    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 4).await;
-    assert_eq!(heard(&events), ["1201", "1202", "1203", "1204"], "出厂关着");
+    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 5).await;
+    assert_eq!(
+        heard(&events),
+        ["1201", "1202", "1203", "1204", "1205"],
+        "出厂关着"
+    );
     no_platform(&mut napcat);
     stopped(home).await;
 }
@@ -211,18 +303,21 @@ async fn admins_floods_and_groups_with_group_admin_off_are_left_alone() {
     let (home, mut napcat) = up(&Lines::new([])).await;
     spam_on(&home, 60);
     // 群管理员刷屏：禁不了，不管。
-    floods(&napcat, QQ_ADMIN, "admin", 1301..=1303);
-    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 3).await;
-    assert_eq!(heard(&events), ["1301", "1302", "1303"]);
+    floods(&napcat, QQ_ADMIN, "admin", 1301..=1305);
+    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 5).await;
+    assert_eq!(heard(&events), ["1301", "1302", "1303", "1304", "1305"]);
     // 这个群关了群管理（「陌生群」卡上的插件开关）：不管。
     let mut head = crate::support::head::Head::connect(&home.root).await;
     let off =
         json!({"card": {"kind": "other_groups"}, "values": {"plugins": {"im-qq-admin": false}}});
     let saved = head.page_call_with("cards.save_one", off).await;
     assert_eq!(saved["result"], json!({"saved": true}), "{saved}");
-    floods(&napcat, MEMBER, "member", 1311..=1313);
-    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 6).await;
-    assert_eq!(heard(&events)[3..], ["1311", "1312", "1313"]);
+    floods(&napcat, MEMBER, "member", 1311..=1315);
+    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 10).await;
+    assert_eq!(
+        heard(&events)[5..],
+        ["1311", "1312", "1313", "1314", "1315"]
+    );
     no_platform(&mut napcat);
     stopped(home).await;
 }
@@ -238,9 +333,9 @@ async fn a_flood_where_she_is_no_admin_is_passed_on() {
     )
     .await;
     spam_on(&home, 60);
-    floods(&napcat, MEMBER, "member", 1401..=1404);
-    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 4).await;
-    assert_eq!(heard(&events), ["1401", "1402", "1403", "1404"]);
+    floods(&napcat, MEMBER, "member", 1401..=1405);
+    let events = until_events(&home.root, &venue(), |events| heard(events).len() >= 5).await;
+    assert_eq!(heard(&events), ["1401", "1402", "1403", "1404", "1405"]);
     assert!(napcat.asked().contains(&BOT), "问过她的身份");
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     no_platform(&mut napcat);
