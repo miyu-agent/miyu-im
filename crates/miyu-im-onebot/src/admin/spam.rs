@@ -1,17 +1,23 @@
-//! 刷屏处理（施工 Q-5，设计 02 第一节第 7 条）：同一个人发同样的话，**他自己连着发**（别人插话不打断）[`COUNT`] 次及以上、头一条到这一条
-//! 在这个群设的时间窗以内，就算刷屏：撤回重复的那几条（头一条留着），禁言（这个群设的时长），记进管理记录（谁做的是刷屏处理），给
-//! 会话记一句 `moderated`。不让 AI 另开一轮：第 [`COUNT`] 条起只进聊天记录、不判也不开回合（施工 Q-5、I-348），它只看到那一句。
+//! 刷屏处理（施工 Q-5、I-359，设计 02 第一节第 7 条）：同一个人**他自己连着发**（别人插话不打断），两样有一样就算刷屏：
 //!
-//! 只在群管理在这个群生效的时候管（插件开着、这个群开了刷屏处理、她是管理员或群主）；发的人是群主、管理员的不管（禁不了）。字照
-//! 去掉首尾空白比；没有字的（只有图、表情）不算，也打断连着。她是不是管理员照问过的记一会儿（[`RANKED`]）：开了刷屏处理的群里
-//! 一有人说话，不知道的、过期了的先另起任务问；到了第 [`COUNT`] 条还不知道的，那一条照交给 im，问过了再办。
+//! - 话一样：同样的话 [`COUNT`] 次及以上，头一条到这一条在这个群设的时间窗以内。字照去掉首尾空白比；没有字的（只有图、表情）
+//!   不算，也打断连着。
+//! - 发得快：不看内容，连着 [`FAST`] 条，平均 [`PACE`] 秒一条或者更快。表情、语音这些没有字的也算；只有照片的一条不算、也不打断：
+//!   一次选几张照片，QQ 拆成一张一条、一两秒里发完，那不是刷屏。戳一戳不是消息，不算。
+//!
+//! 刷屏了的：撤回多出来的那几条（头一条留着），禁言（这个群设的时长），记进管理记录（谁做的是刷屏处理），给会话记一句
+//! `moderated`。不让 AI 另开一轮：认出来的那一条起只进聊天记录、不判也不开回合（施工 Q-5、I-348），它只看到那一句。
+//!
+//! 只在群管理在这个群生效的时候管（插件开着、这个群开了刷屏处理、她是管理员或群主）；发的人是群主、管理员的不管（禁不了）。她是
+//! 不是管理员照问过的记一会儿（[`RANKED`]）：开了刷屏处理的群里一有人说话，不知道的、过期了的先另起任务问；认出刷屏时还不知道
+//! 的，那一条照交给 im，问过了再办。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use miyu_im::chat::{Id, Link, Posted, Rank, To};
+use miyu_im::chat::{Id, Link, MediaKind, Posted, Rank, To};
 use miyu_im::driver::Gate;
 use miyu_im::toolset::{NAME, clean};
 
@@ -20,8 +26,14 @@ use super::records::{self, Action, By, Record};
 use super::sync::spoken;
 use crate::admin::{self, ID};
 
-/// 连着发几次算刷屏。
-pub(crate) const COUNT: usize = 3;
+/// 同样的话连着发几次算刷屏（施工 I-359，2026-12-26 项目主人放宽到 4；原来 3）。
+pub(crate) const COUNT: usize = 4;
+
+/// 不看内容，连着发几条要看快慢（施工 I-359，2026-12-26 项目主人定）。
+pub(crate) const FAST: usize = 5;
+
+/// 平均几秒一条或者更快算发得快（施工 I-359，同上：照人打字的极限和网络的延迟定的）。
+const PACE: u32 = 2;
 
 /// 问过她是不是管理员，记多久。
 const RANKED: Duration = Duration::from_secs(600);
@@ -37,57 +49,153 @@ struct Streak {
     messages: Vec<i64>,
 }
 
+/// 一个人发的一条，认刷屏要看的几样。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Said<'a> {
+    /// 字，照原样。
+    pub text: &'a str,
+    /// 编号。
+    pub message: i64,
+    /// 平台给的时刻，整数秒；没带的是 0。
+    pub time: i64,
+    /// 算不算进快慢：只有照片的、戳一戳的不算（模块的说明）。
+    pub paced: bool,
+}
+
+impl<'a> Said<'a> {
+    /// 从收到的一条里取。
+    fn of(posted: &'a Posted) -> Said<'a> {
+        let media = &posted.segments.media;
+        let photos = !media.is_empty()
+            && media.iter().all(|media| media.kind == MediaKind::Image)
+            && posted.segments.wordless();
+        Said {
+            text: &posted.text,
+            message: posted.message_id,
+            time: posted.time,
+            paced: !photos && posted.poke.is_none(),
+        }
+    }
+}
+
+/// 最近发的一条，看快慢用。
+#[derive(Debug, Clone, Copy)]
+struct Recent {
+    message: i64,
+    time: i64,
+    at: Instant,
+}
+
+impl Recent {
+    /// 从 `self` 到 `last` 过了多久：照平台给的时刻算，断线重连补来的一批到得挤，照收到的时刻算会认错；有一头没带时刻的才照
+    /// 收到的算。
+    fn until(&self, last: &Recent) -> Duration {
+        if self.time > 0 && last.time > 0 {
+            return Duration::from_secs(u64::try_from(last.time - self.time).unwrap_or(0));
+        }
+        last.at.duration_since(self.at)
+    }
+}
+
+/// 一个群里的一个人。
+#[derive(Debug, Default)]
+struct Talker {
+    /// 正连着发的同一句；没有的是上一条没有字。
+    streak: Option<Streak>,
+    /// 最近算进快慢的几条，至多 [`FAST`] 条，照先后。
+    recent: VecDeque<Recent>,
+    /// 上一条还在刷屏：接着刷的只撤回，不再禁一次。
+    flooding: bool,
+}
+
 /// 刷屏了要做的。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Flood {
     /// 要撤回的那几条（头一条以外的）。
     pub recall: Vec<i64>,
-    /// 这一条刚到 [`COUNT`]：要禁言、记录、告诉她；再往后的只撤回。
+    /// 这一条起才算刷屏：要禁言、记录、告诉她；再往后的只撤回。
     pub fresh: bool,
 }
 
-/// 每个群每个人正连着发的（纯逻辑）。
+/// 每个群每个人最近发的（纯逻辑）。
 #[derive(Debug, Default)]
-pub(crate) struct Streaks(HashMap<(Id, Id), Streak>);
+pub(crate) struct Talkers(HashMap<(Id, Id), Talker>);
 
-impl Streaks {
-    /// 群 `group` 里 `user` 发了编号 `message` 的 `text`（此刻 `now`，时间窗 `window`）：到了 [`COUNT`] 的交回要做的。
+impl Talkers {
+    /// 群 `group` 里 `user` 发了 `said`（此刻 `now`，同样的话的时间窗 `window`）：算刷屏的交回要做的。
     pub(crate) fn seen(
         &mut self,
         (group, user): (Id, Id),
-        (text, message): (&str, i64),
+        said: Said<'_>,
         now: Instant,
         window: Duration,
     ) -> Option<Flood> {
-        let text = text.trim();
-        if text.is_empty() {
-            self.0.remove(&(group, user));
+        let talker = self.0.entry((group, user)).or_default();
+        let same = talker.same(said.text.trim(), said.message, now, window);
+        let fast = said.paced.then(|| talker.fast(said, now)).flatten();
+        if same.is_none() && fast.is_none() {
+            // 照片不算进快慢，也就说明不了他停下来了。
+            talker.flooding &= !said.paced;
             return None;
         }
-        let streak = self.0.entry((group, user)).or_insert_with(|| Streak {
-            text: String::new(),
-            first: now,
-            messages: Vec::new(),
-        });
-        if streak.text != text || now.duration_since(streak.first) > window {
-            *streak = Streak {
+        let fresh = !std::mem::replace(&mut talker.flooding, true);
+        // 两样同时到的，同样的那几条是最近的几条，发得快的那一份里都有。
+        let recall = fast
+            .or(same)
+            .filter(|_| fresh)
+            .unwrap_or_else(|| vec![said.message]);
+        Some(Flood { recall, fresh })
+    }
+}
+
+impl Talker {
+    /// 又发了一条，去掉首尾空白是 `text`：同样的话到了 [`COUNT`] 次的，交回头一条以外的。
+    fn same(
+        &mut self,
+        text: &str,
+        message: i64,
+        now: Instant,
+        window: Duration,
+    ) -> Option<Vec<i64>> {
+        if text.is_empty() {
+            self.streak = None;
+            return None;
+        }
+        let streak = self
+            .streak
+            .take()
+            .filter(|streak| streak.text == text && now.duration_since(streak.first) <= window)
+            .unwrap_or_else(|| Streak {
                 text: text.to_string(),
                 first: now,
                 messages: Vec::new(),
-            };
-        }
+            });
+        let streak = self.streak.insert(streak);
         streak.messages.push(message);
-        match streak.messages.len() {
-            count if count < COUNT => None,
-            count if count == COUNT => Some(Flood {
-                recall: streak.messages[1..].to_vec(),
-                fresh: true,
-            }),
-            _ => Some(Flood {
-                recall: vec![message],
-                fresh: false,
-            }),
+        (streak.messages.len() >= COUNT).then(|| streak.messages[1..].to_vec())
+    }
+
+    /// 又发了一条算进快慢的：最近 [`FAST`] 条平均 [`PACE`] 秒一条或者更快的，交回头一条以外的。
+    fn fast(&mut self, said: Said<'_>, now: Instant) -> Option<Vec<i64>> {
+        if self.recent.len() == FAST {
+            self.recent.pop_front();
         }
+        self.recent.push_back(Recent {
+            message: said.message,
+            time: said.time,
+            at: now,
+        });
+        let (first, last) = self.recent.front().zip(self.recent.back())?;
+        let gaps = u32::try_from(FAST - 1).unwrap_or(u32::MAX);
+        let quick = self.recent.len() == FAST
+            && first.until(last) <= Duration::from_secs(u64::from(PACE * gaps));
+        quick.then(|| {
+            self.recent
+                .iter()
+                .skip(1)
+                .map(|sent| sent.message)
+                .collect()
+        })
     }
 }
 
@@ -95,7 +203,7 @@ impl Streaks {
 pub(crate) struct Spamming {
     gate: Arc<Gate>,
     link: Arc<dyn Link>,
-    streaks: Streaks,
+    talkers: Talkers,
     groups: Cached,
     /// 群号 → （她是不是管理员，问到的时刻）。另起的任务问过了写回来。
     ranked: Arc<Mutex<HashMap<Id, (bool, Instant)>>>,
@@ -109,15 +217,15 @@ impl Spamming {
         Spamming {
             gate: Arc::clone(gate),
             link: Arc::clone(link),
-            streaks: Streaks::default(),
+            talkers: Talkers::default(),
             groups: Cached::default(),
             ranked: Arc::default(),
             asking: Arc::default(),
         }
     }
 
-    /// 群 `group` 里的一条 `posted`：刷屏了的另起任务办（模块的说明）；交回这一条是否按正常群消息处理（她是管理员、这一条到了
-    /// [`COUNT`] 及以后返回 `false`，由连接层改为 `Event::Backfilled` 只进聊天记录）。
+    /// 群 `group` 里的一条 `posted`：刷屏了的另起任务办（模块的说明）；交回这一条是否按正常群消息处理（她是管理员、这一条
+    /// 算刷屏的返回 `false`，由连接层改为 `Event::Backfilled` 只进聊天记录）。
     pub(crate) fn seen(&mut self, group: Id, posted: &Posted) -> bool {
         if posted.user == posted.bot
             || matches!(posted.rank, Some(Rank::Owner | Rank::Admin))
@@ -130,9 +238,9 @@ impl Spamming {
             return true;
         }
         self.ask_rank(posted.bot.clone(), group.clone());
-        let Some(flood) = self.streaks.seen(
+        let Some(flood) = self.talkers.seen(
             (group.clone(), posted.user.clone()),
-            (&posted.text, posted.message_id),
+            Said::of(posted),
             Instant::now(),
             Duration::from_secs(spam.window),
         ) else {
@@ -165,7 +273,7 @@ impl Spamming {
 }
 
 impl Spamming {
-    /// 她在群 `group` 里是不是管理员还不知道、记的过期了的，另起任务问一次（同一个群问着的不再问）：到了第 [`COUNT`] 条一般已经
+    /// 她在群 `group` 里是不是管理员还不知道、记的过期了的，另起任务问一次（同一个群问着的不再问）：认出刷屏时一般已经
     /// 知道，那一条照它定交不交给 im。
     fn ask_rank(&self, bot: Id, group: Id) {
         {
@@ -213,7 +321,7 @@ struct Job {
 }
 
 impl Job {
-    /// 她在群里是管理员才办：撤回重复的；刚到 [`COUNT`] 的禁言 `mute` 秒，成了的记进管理记录、告诉她。
+    /// 她在群里是管理员才办：撤回多出来的；刚算上刷屏的禁言 `mute` 秒，成了的记进管理记录、告诉她。
     async fn handled(
         &self,
         (bot, group): (Id, Id),

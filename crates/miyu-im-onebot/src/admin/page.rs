@@ -281,8 +281,8 @@ pub(crate) fn panel(
     let mut blocks = vec![
         json!({"type": "heading", "text": t("刷屏处理", "Flood handling", "連投稿の処理")}),
         json!({"type": "form", "id": format!("spam-{group}"), "fields": [
-            {"key": "on", "label": t("开启刷屏处理", "Handle floods", "連投稿を処理する"), "hint": t("同一个人连续发三次相同的消息时，撤回重复的消息并禁言。", "When someone sends the same words three times in a row, recall the repeats and mute them.", "同じ人が同じ言葉を三回続けたら、重複を取り消してミュートします。"), "control": "toggle", "value": spam.on},
-            {"key": "window", "label": t("几秒以内", "Within seconds", "何秒以内"), "control": "number", "value": spam.window, "min": 10, "max": 3600, "integer": true},
+            {"key": "on", "label": t("开启刷屏处理", "Handle floods", "連投稿を処理する"), "hint": t("同一个人连续发 4 条相同的消息，或者连续 5 条平均 2 秒一条或更快时，撤回第一条以外的消息并禁言。一次发多张照片不算。", "When someone sends the same words 4 times in a row, or 5 messages in a row at one every 2 seconds or faster, recall all but the first and mute them. Sending several photos at once doesn't count.", "同じ人が同じ言葉を 4 回続けるか、2 秒に 1 件以上の速さで 5 件続けて送ったら、最初の 1 件以外を取り消してミュートします。写真をまとめて送った場合は数えません。"), "control": "toggle", "value": spam.on},
+            {"key": "window", "label": t("相同消息在几秒以内才算", "Same words within seconds", "同じ言葉を何秒以内で数えるか"), "control": "number", "value": spam.window, "min": 10, "max": 3600, "integer": true},
             {"key": "mute", "label": t("禁言几分钟", "Mute minutes", "ミュートする分"), "control": "number", "value": spam.mute / 60, "min": 1, "max": 43200, "integer": true}
         ], "submit": {"label": t("保存", "Save", "保存"), "call": "admin.spam", "params": {"group": group}}}),
         json!({"type": "heading", "text": t("入群审批", "Join requests", "参加審査")}),
