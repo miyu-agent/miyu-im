@@ -392,3 +392,75 @@ async fn the_moderation_log_lists_records_and_a_ranking() {
     );
     stopped(home).await;
 }
+
+#[tokio::test]
+async fn the_moderation_log_turns_pages_and_finds_people_by_name() {
+    let calls = [
+        r#"{"limit":50}"#,
+        r#"{"limit":50,"page":2}"#,
+        r#"{"user":"群友7"}"#,
+        r#"{"view":"ranking","page":4}"#,
+        r#"{"user":"没这个人"}"#,
+        r#"{"limit":50,"page":3}"#,
+    ];
+    let lines = Lines::new(
+        calls
+            .iter()
+            .flat_map(|args| uses("qq_moderation_log", args)),
+    );
+    let (home, napcat) = up(&lines).await;
+    // 62 个人各禁言一次，`群友1`（50001）最早。
+    let folder = miyu_im::dirs::state(&home.root).join("qq/admin");
+    std::fs::create_dir_all(&folder).expect("建得出");
+    let written: String = (1..=62)
+        .map(|n| {
+            let record = json!({"at": 1_760_000_000 + n * 60, "action": "mute", "user": 50_000 + n, "name": format!("群友{n}"), "by": {"kind": "ai"}, "seconds": 60});
+            format!("{record}\n")
+        })
+        .collect();
+    std::fs::write(folder.join(format!("{GROUP}.jsonl")), written).expect("写得进");
+    let mut heard = Vec::new();
+    for (turn, message) in (1..=calls.len()).zip(1901..) {
+        let words = json!([plain(&format!("查第 {turn} 回"))]);
+        heard.push(asks(&home, &napcat, MANAGER, message, words, turn).await);
+    }
+    // 头一行、列了谁（照先后）、末尾说不说下一页。
+    let read = |turn: usize| -> (String, Vec<String>, bool) {
+        let (text, state) = &heard[turn - 1];
+        assert_eq!(state, "ok", "{text}");
+        let mut lines: Vec<&str> = text.trim_end().lines().collect();
+        let more = lines.last().is_some_and(|line| line.starts_with("More: "));
+        if more {
+            assert_eq!(
+                lines.pop(),
+                Some(sentence("more", &[("page", "2")]).as_str())
+            );
+        }
+        let who = |line: &&str| {
+            let name = line.split(" (").next().unwrap_or_default();
+            name.rsplit(' ').next().unwrap_or_default().to_string()
+        };
+        (
+            lines[0].to_string(),
+            lines[1..].iter().map(who).collect(),
+            more,
+        )
+    };
+    let head = |shown, total| sentence("log-events", &[("shown", shown), ("total", total)]);
+    let people = |from: i64, to: i64| -> Vec<String> {
+        (to..=from).rev().map(|n| format!("群友{n}")).collect()
+    };
+    assert_eq!(read(1), (head("50", "62"), people(62, 13), true));
+    assert_eq!(read(2), (head("51-62", "62"), people(12, 1), false));
+    assert_eq!(read(3), (head("1", "1"), people(7, 7), false));
+    let (text, _) = &heard[3];
+    assert!(
+        text.contains("\n61. 群友61 (50061): ")
+            && text.ends_with("\n62. 群友62 (50062): muted 1 time for 1 minute"),
+        "名次接着前面几页数：{text}"
+    );
+    assert_eq!(heard[4], done("log-empty", &[]));
+    let detail = [("detail", "page must be 1 to 2")];
+    assert_eq!(heard[5], refused("bad-args", &detail));
+    stopped(home).await;
+}

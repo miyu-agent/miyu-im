@@ -44,8 +44,9 @@ use std::path::Path;
 /// 预算：字节，照模型收到的紧凑 JSON 数（施工 I-130 起；原来数文件，回车不算）。12-08 Gemini 给发消息加 `quote`、`mentions` 时从 4930
 /// 加到 5010（项目主人 12-08 定保留）；施工 I-334（设计 15）撤了那两个参数、`qq_send` 并进 `qq_send_file`、加 `request`、`files`，
 /// 说明合计 4954 字节（模型那边二十一件 1851 个 token，比改之前的二十二件少 28），预算照旧。施工 I-357 加 `qq_unblock`（2026-12-23
-/// 项目主人定要做），说明合计 5131 字节，预算加到 5140。
-const BUDGET: usize = 5140;
+/// 项目主人定要做），说明合计 5131 字节，预算加到 5140。施工 I-360 给 `qq_unblock` 加
+/// `query`、`page`，给 `qq_moderation_log` 加 `page`（2026-12-27 项目主人要能查找、能翻页），说明合计 5211 字节，预算加到 5220。
+const BUDGET: usize = 5220;
 
 /// Telegram 的工具的预算：字节，同 [`BUDGET`] 的数法，数也一样（施工 I-185 下上，项目主人 11-10 定）。
 const TG_BUDGET: usize = BUDGET;

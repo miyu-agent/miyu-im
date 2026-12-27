@@ -7,14 +7,28 @@ use serde_json::{Value, json};
 
 use super::platform::GROUP;
 
-/// 黑名单上的人：号、昵称。
-pub const BLOCKED: [(i64, &str); 3] = [(40101, "阿广"), (40102, ""), (STUBBORN, "赖着的")];
+/// 黑名单上一共几个：一次列不完（施工 I-360）。
+pub const TOTAL: usize = 62;
+
+/// 黑名单上的人：号、昵称。头三个以外是凑数的 `路人4`（40104）到 `路人62`（40162）。
+pub fn blocked() -> Vec<(i64, String)> {
+    let named = [(40101, "阿广"), (40102, ""), (STUBBORN, "赖着的")];
+    let crowd = (4..)
+        .zip(40104..)
+        .map(|(n, user)| (user, format!("路人{n}")));
+    named
+        .into_iter()
+        .map(|(user, name)| (user, name.to_string()))
+        .chain(crowd)
+        .take(TOTAL)
+        .collect()
+}
 
 /// QQ 说没移成的那一个。
 pub const STUBBORN: i64 = 40103;
 
 /// 一页几个。
-const PAGE: usize = 2;
+const PAGE: usize = 25;
 
 /// 回 `action`：不是这两个动作的是空的。
 pub fn blocking(action: &Value, gone: &mut HashSet<i64>) -> Option<Value> {
@@ -31,8 +45,8 @@ pub fn blocking(action: &Value, gone: &mut HashSet<i64>) -> Option<Value> {
     if kind == "get_group_blacklist" {
         let start = params["start"].as_u64().unwrap_or_default();
         let start = usize::try_from(start).expect("放得下");
-        let page: Vec<Value> = BLOCKED
-            .iter()
+        let page: Vec<Value> = blocked()
+            .into_iter()
             .filter(|(user, _)| !gone.contains(user))
             .skip(start)
             .take(PAGE)

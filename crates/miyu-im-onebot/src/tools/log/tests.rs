@@ -8,9 +8,10 @@ use super::*;
 fn query(view: View, user: Option<i64>) -> Query {
     Query {
         view,
-        user: user.map(Id::from),
+        user: user.map_or(Who::Anyone, |user| Who::Number(Id::from(user))),
         action: None,
         limit: SHOWN,
+        page: 1,
     }
 }
 
@@ -39,10 +40,25 @@ fn the_view_the_person_and_the_period_are_read() {
             ..query(View::Events, None)
         })
     );
+    assert_eq!(
+        read(&json!({"user": " 小明 ", "page": 2})),
+        Ok(Query {
+            user: Who::Named(Sought::read(Some("小明"))),
+            page: 2,
+            ..query(View::Events, None)
+        }),
+        "别的字是名字（施工 I-360）"
+    );
+    assert_eq!(
+        read(&json!({"user": ""})),
+        Ok(query(View::Events, None)),
+        "空的当没写"
+    );
     for (bad, said) in [
         (json!({"view": "stats"}), "view must be events or ranking"),
-        (json!({"user": "x"}), "user must be a QQ number"),
-        (json!({"user": -1}), "user must be a QQ number"),
+        (json!({"user": -1}), "user must be a QQ number or a name"),
+        (json!({"user": [7]}), "user must be a QQ number or a name"),
+        (json!({"page": 0}), "page must be 1 or more"),
         (
             json!({"view": "ranking", "period": "day"}),
             "period must be week, month or all",
@@ -139,4 +155,43 @@ fn outside_words_cannot_start_a_line() {
     let line = event(&record);
     assert_eq!(line.lines().count(), 1, "{line}");
     assert!(line.ends_with("; reason: ab"), "{line}");
+}
+
+/// 禁言 `user`（那时叫 `name`）的一条。
+fn muted(user: i64, name: Option<&str>) -> Record {
+    Record {
+        at: 0,
+        action: Action::Mute,
+        user: Id::from(user),
+        name: name.map(str::to_string),
+        by: By::Ai,
+        seconds: Some(60),
+        reason: None,
+        block: false,
+        verdict: None,
+        comment: None,
+    }
+}
+
+#[test]
+fn a_name_brings_every_record_of_the_people_who_had_it() {
+    let all = [
+        muted(7, Some("小明")),
+        muted(8, Some("Alice")),
+        muted(7, Some("改了名")),
+        muted(9, None),
+        muted(7, None),
+        muted(10, Some("小明明")),
+    ];
+    let kept = |user: serde_json::Value| -> Vec<String> {
+        let mut kept = all.to_vec();
+        Who::read(&user).expect("读得出").keep(&mut kept);
+        kept.iter().map(|record| record.user.to_string()).collect()
+    };
+    assert_eq!(kept(json!("小明")), ["7", "7", "7", "10"]);
+    assert_eq!(kept(json!("alice")), ["8"], "不分大小写");
+    assert_eq!(kept(json!("9")), ["9"], "数字是号，要整个对上");
+    assert_eq!(kept(json!(1)), Vec::<String>::new());
+    assert_eq!(kept(json!("没这个人")), Vec::<String>::new());
+    assert_eq!(kept(json!(null)).len(), all.len());
 }

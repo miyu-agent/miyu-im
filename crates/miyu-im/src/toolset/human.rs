@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 const PREFIX: &str = "software/im";
 
 /// 答模型的那一句 → 给人看的那一句的名字、带哪几格、哪一格管着数。`platform` 那一格照驱动的目录换，不从答的字段里拿。
-pub(crate) const LINES: [(&str, &str, &[&str], Option<&str>); 81] = [
+pub(crate) const LINES: [(&str, &str, &[&str], Option<&str>); 83] = [
     ("sent", "sent", &[], None),
     ("uploading", "uploading", &["name", "size"], None),
     ("still-uploading", "still-uploading", &["name"], None),
@@ -44,7 +44,9 @@ pub(crate) const LINES: [(&str, &str, &[&str], Option<&str>); 81] = [
     ("kicked", "kicked", &["who"], None),
     ("kicked-blocked", "kicked-blocked", &["who"], None),
     ("blocked", "blocked", &["total"], Some("total")),
+    ("blocked-match", "blocked-match", &["total"], Some("total")),
     ("no-blocked", "no-blocked", &[], None),
+    ("no-blocked-match", "no-blocked-match", &[], None),
     ("unblocked", "unblocked", &["who"], None),
     ("not-blocked", "not-blocked", &["who"], None),
     ("renamed", "renamed", &["who", "card"], None),

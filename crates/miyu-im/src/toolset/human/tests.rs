@@ -9,10 +9,11 @@ use serde_json::{Value, json};
 use super::*;
 
 /// 只拼在别的结果前后的几句（哪个场所、更早还有），本身不是一个结果，不出给人看的那一句；要另外补值的两句由办的那一处造。
-const UNMAPPED: [&str; 5] = [
+const UNMAPPED: [&str; 6] = [
     "chat-in-group",
     "chat-in-private",
     "history-more",
+    "more",
     "handed-over",
     "muted",
 ];

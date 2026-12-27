@@ -8,6 +8,7 @@ use serde_json::Value;
 use miyu_im::toolset::{Call, NAME, Planned, clean};
 
 use super::args::{bad_args, optional_text};
+use super::finding::Sought;
 use super::lookup::{Undone, said, undone};
 
 /// 列哪一种。
@@ -34,9 +35,7 @@ pub(crate) fn listed(
     query: Option<&str>,
     shown: usize,
 ) -> (usize, usize, String) {
-    let query = query
-        .map(|query| query.trim().to_lowercase())
-        .filter(|query| !query.is_empty());
+    let sought = Sought::read(query);
     let found: Vec<String> = people
         .iter()
         .filter_map(|(id, name)| {
@@ -44,10 +43,7 @@ pub(crate) fn listed(
                 .as_deref()
                 .and_then(|name| clean(name, NAME))
                 .unwrap_or_default();
-            if let Some(query) = &query
-                && !name.to_lowercase().contains(query.as_str())
-                && !id.to_string().contains(query.as_str())
-            {
+            if !sought.hits(id, &name) {
                 return None;
             }
             Some(format!("{id} {name}").trim_end().to_string())
