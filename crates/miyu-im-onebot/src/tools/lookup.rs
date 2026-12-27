@@ -16,6 +16,7 @@ use miyu_im::toolset::{Call, NAME, Planned, QQ_FILES, bytes, clean, image_extens
 
 use super::QqTools;
 use super::args::{Bad, bad_args, group_only, optional_id, optional_number, optional_text};
+use super::finding::Sought;
 
 /// 答的话里的原因最多几个字符（同取图）。
 const DETAIL: usize = 200;
@@ -78,9 +79,7 @@ pub(crate) fn listed(
     query: Option<&str>,
     shown: usize,
 ) -> (usize, usize, String) {
-    let query = query
-        .map(|query| query.trim().to_lowercase())
-        .filter(|query| !query.is_empty());
+    let sought = Sought::read(query);
     let found: Vec<String> = members
         .iter()
         .filter_map(|member| {
@@ -90,10 +89,7 @@ pub(crate) fn listed(
                 .as_deref()
                 .and_then(|name| clean(name, NAME))
                 .unwrap_or_default();
-            if let Some(query) = &query
-                && !name.to_lowercase().contains(query.as_str())
-                && !user.to_string().contains(query.as_str())
-            {
+            if !sought.hits(&user, &name) {
                 return None;
             }
             let role = member.rank.map_or("member", Rank::word);

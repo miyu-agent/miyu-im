@@ -19,6 +19,7 @@ mod args;
 mod card;
 mod contacts;
 mod fetch;
+mod finding;
 mod group_files;
 mod log;
 mod lookup;
@@ -234,7 +235,7 @@ const TOOLS: [Decl; 22] = [
 ];
 
 /// 答的话：名字和认的字段（`failed`、`unanswered`、`unreachable` 几件共用）。
-const ANSWERS: [(&str, &[&str]); 86] = [
+const ANSWERS: [(&str, &[&str]); 89] = [
     ("uploading", &["name", "size"]),
     ("still-uploading", &["name"]),
     ("not-local", &[]),
@@ -282,13 +283,17 @@ const ANSWERS: [(&str, &[&str]); 86] = [
     ("kicked", &["who"]),
     ("kicked-blocked", &["who"]),
     ("blocked", &["shown", "total", "list"]),
+    ("blocked-match", &["shown", "total", "list"]),
     ("no-blocked", &[]),
+    ("no-blocked-match", &[]),
     ("unblocked", &["who"]),
     ("not-blocked", &["who"]),
     ("log-events", &["shown", "total"]),
     ("log-ranking", &["period"]),
     ("log-empty", &[]),
     ("ranking-off", &[]),
+    // 施工 I-360：黑名单、管理记录列不完的，末尾说下一页是第几页。
+    ("more", &["page"]),
     ("contacts", &["shown", "total", "kind", "list"]),
     ("no-contacts", &[]),
     ("group-files", &["shown", "total", "list"]),
