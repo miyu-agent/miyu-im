@@ -52,6 +52,9 @@ impl Route {
                 self.renamed(platform, group, user, card);
                 Ok(())
             }
+            Event::GroupRenamed { bot, group, name } => {
+                self.group_renamed(platform, (bot, group), &name).await
+            }
             Event::Invited { bot, group, user } => {
                 request::invited(bot, group, user);
                 Ok(())

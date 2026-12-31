@@ -3,7 +3,7 @@
 use miyu_im::chat::Id;
 use serde_json::json;
 
-use super::{fetched, friends, group_name, groups, member, members, nickname};
+use super::{fetched, friends, groups, member, members, nickname};
 use miyu_im::chat::{Friend, Group, Member, Rank};
 
 #[test]
@@ -82,16 +82,6 @@ fn a_fetched_message_says_where_it_was() {
         (private.private, private.group, private.user),
         (true, None, Some(Id::from(6)))
     );
-}
-
-#[test]
-fn a_group_name_is_taken_as_is_when_it_is_text() {
-    assert_eq!(
-        group_name(&json!({"group_name": " 摸鱼群 "})).as_deref(),
-        Some(" 摸鱼群 ")
-    );
-    assert_eq!(group_name(&json!({"group_name": 5})), None);
-    assert_eq!(group_name(&json!({})), None);
 }
 
 #[test]

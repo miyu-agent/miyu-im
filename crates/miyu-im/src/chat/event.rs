@@ -173,6 +173,15 @@ pub enum Event {
         /// 新的群名片，照原样；清掉了（显示回昵称）的是空的。
         card: Option<String>,
     },
+    /// 群改了名（施工 I-361）：记着的群名、会话的 system 和标题跟着改，下一条场所消息的 `place` 就带新的。
+    GroupRenamed {
+        /// 收到通知的机器人的号。
+        bot: Id,
+        /// 群号。
+        group: Id,
+        /// 新的群名，照原样。
+        name: String,
+    },
     /// 有人邀请她进群（施工 O-27）：`request_type = group`、`sub_type = invite`。只记一行，放着。
     Invited {
         /// 收到邀请的机器人的号。

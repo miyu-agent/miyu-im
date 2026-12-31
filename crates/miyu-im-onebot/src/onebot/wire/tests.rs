@@ -233,3 +233,70 @@ fn message_ids_napcat_gives_are_read_as_text() {
     assert_eq!(message_id(&json!(null)), None);
     assert_eq!(delete_msg("77").1, json!({"message_id": "77"}));
 }
+
+#[tokio::test(start_paused = true)]
+async fn groups_are_asked_fresh_and_the_kept_list_answers_when_that_fails() {
+    // 施工 I-361：先要现取的；QQ 端说没成、等不到的，再要它记着的；连接断了的不再问。
+    let (out, mut frames) = mpsc::channel(8);
+    let wire = std::sync::Arc::new(Wire::new(out, TIMEOUT, (String::new(), String::new())));
+    let asking = || {
+        let wire = std::sync::Arc::clone(&wire);
+        tokio::spawn(async move { wire.groups().await })
+    };
+    let kept = json!([{"group_id": 1, "group_name": "老名字"}]);
+    for silent in [false, true] {
+        let asked = asking();
+        let fresh = frame(&mut frames).await;
+        assert_eq!(fresh["action"], "get_group_list");
+        assert_eq!(fresh["params"], json!({"no_cache": true}));
+        if !silent {
+            let failed =
+                json!({"status": "failed", "message": "refresh failed", "echo": fresh["echo"]});
+            assert!(wire.calls.answer(failed));
+        }
+        let again = frame(&mut frames).await;
+        assert_eq!(again["params"], json!({"no_cache": false}));
+        assert!(
+            wire.calls
+                .answer(json!({"status": "ok", "data": kept, "echo": again["echo"]}))
+        );
+        let listed = asked.await.expect("没崩").expect("照记着的列");
+        assert_eq!(listed[0].name.as_deref(), Some("老名字"));
+    }
+    let asked = asking();
+    let _ = frame(&mut frames).await;
+    wire.calls.close();
+    assert_eq!(asked.await.expect("没崩"), Err(CallError::Closed));
+    assert!(frames.try_recv().is_err(), "断了的不再问");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_group_name_comes_from_the_list_and_a_failed_fresh_ask_stays_failed() {
+    // 施工 I-361：要现取的没成就是没成，退不退由宿主定；列表里没有的、没有名字的是空的。
+    let (out, mut frames) = mpsc::channel(8);
+    let wire = std::sync::Arc::new(Wire::new(out, TIMEOUT, (String::new(), String::new())));
+    let asking = |group: i64, fresh: bool| {
+        let wire = std::sync::Arc::clone(&wire);
+        tokio::spawn(async move { wire.group_name(&Id::from(group), fresh).await })
+    };
+    let list = json!([{"group_id": 1, "group_name": " 摸鱼群 "}, {"group_id": 2}]);
+    for (group, fresh, name) in [
+        (1, true, Some(" 摸鱼群 ")),
+        (2, false, None),
+        (3, true, None),
+    ] {
+        let asked = asking(group, fresh);
+        let sent = frame(&mut frames).await;
+        assert_eq!(sent["action"], "get_group_list");
+        assert_eq!(sent["params"], json!({"no_cache": fresh}));
+        assert!(
+            wire.calls
+                .answer(json!({"status": "ok", "data": list, "echo": sent["echo"]}))
+        );
+        assert_eq!(asked.await.expect("没崩"), Ok(name.map(str::to_string)));
+    }
+    let asked = asking(1, true);
+    let _ = frame(&mut frames).await;
+    assert_eq!(asked.await.expect("没崩"), Err(CallError::Timeout));
+    assert!(frames.try_recv().is_err(), "不自己退");
+}

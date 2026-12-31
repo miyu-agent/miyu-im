@@ -12,13 +12,13 @@ use crate::support::group::*;
 use crate::support::*;
 
 /// 规则里 `show_ids`、`managers` 都设了的群。
-const GROUP: i64 = 555;
+const GROUP: i64 = 777;
 
 /// 规则里睡觉时间盖住此刻的群。
 const SLEEPY: i64 = 666;
 
 /// 规则里写了不存在的人格的群。
-const BROKEN: i64 = 777;
+const BROKEN: i64 = 555;
 
 /// 规则里 `managers` 有的人。
 const MANAGER: i64 = 40004;
@@ -263,7 +263,7 @@ async fn group_messages_are_recorded_as_ambient_with_their_venue_fields() {
         .filter(|line| line.contains("group not recorded"))
         .collect();
     assert_eq!(broken.len(), 1, "同一个群只记一行：{log}");
-    assert!(broken[0].contains("venue=qq:30003:group:777"), "{log}");
+    assert!(broken[0].contains("venue=qq:30003:group:555"), "{log}");
     assert!(broken[0].contains("reason=unknown_persona"), "{log}");
     // 送不进核心的那一行不带原文（施工 I-16 起判断那一行带正文开头，给首页活动流，2026-10-20 项目主人定）。
     assert!(!broken[0].contains("大家好"), "{log}");

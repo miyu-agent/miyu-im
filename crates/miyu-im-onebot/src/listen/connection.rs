@@ -234,6 +234,9 @@ fn noted(event: &Event) {
         Event::Renamed { group, user, .. } => {
             tracing::debug!(target: TARGET, group = %group, user = %user, "group card changed");
         }
+        Event::GroupRenamed { group, .. } => {
+            tracing::debug!(target: TARGET, group = %group, "group renamed");
+        }
         Event::Happened(happened) => tracing::debug!(
             target: TARGET,
             group = %happened.group,

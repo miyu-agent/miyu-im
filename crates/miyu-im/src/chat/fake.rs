@@ -193,7 +193,7 @@ impl Link for Fake {
     fn friends(&self) -> Reply<'_, Vec<Friend>> {
         closed()
     }
-    fn group_name<'a>(&'a self, _: &'a Id) -> Reply<'a, Option<String>> {
+    fn group_name<'a>(&'a self, _: &'a Id, _: bool) -> Reply<'a, Option<String>> {
         closed()
     }
     fn raw<'a>(&'a self, _: &'a str, _: Value) -> Reply<'a, Value> {

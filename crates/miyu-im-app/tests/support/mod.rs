@@ -30,6 +30,7 @@ pub mod platform;
 pub mod ports;
 pub mod quirks;
 pub mod roots;
+pub mod roster;
 pub mod second;
 pub mod spawning;
 pub mod speaking;

@@ -10,7 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::media::{get_media, get_msg};
 use super::replies::{
-    self, FILE_URL, FOLDER_FILES, FRIEND_LIST, GROUP_INFO, GROUP_LIST, LOGIN_INFO, MEMBER_LIST,
+    self, FILE_URL, FOLDER_FILES, FRIEND_LIST, GROUP_LIST, LOGIN_INFO, MEMBER_LIST,
     PRIVATE_FILE_URL, ROOT_FILES,
 };
 use super::{
@@ -91,6 +91,12 @@ impl Wire {
     /// 调一个动作，成了就算，回应不看。
     fn done<'a>(&'a self, call: (&'a str, Value)) -> Reply<'a, ()> {
         Box::pin(async move { self.call(call).await.map(drop) })
+    }
+
+    /// 机器人在的群。`fresh` 的要现取的（`no_cache`，施工 I-361）：QQ 端记着的那一份，群改了名不一定跟着变。
+    async fn listed(&self, fresh: bool) -> Result<Vec<Group>, CallError> {
+        let reply = self.call((GROUP_LIST, json!({"no_cache": fresh}))).await?;
+        Ok(replies::groups(&reply["data"]))
     }
 
     /// 调一个动作，回应的 `data` 照 `read` 读。
@@ -226,7 +232,13 @@ impl Link for Wire {
     }
 
     fn groups(&self) -> Reply<'_, Vec<Group>> {
-        self.read((GROUP_LIST, json!({})), replies::groups)
+        Box::pin(async move {
+            match self.listed(true).await {
+                // 现取不到：照它记着的列，名字旧也比列不出来好。
+                Err(CallError::Failed { .. } | CallError::Timeout) => self.listed(false).await,
+                listed => listed,
+            }
+        })
     }
 
     fn friends(&self) -> Reply<'_, Vec<Friend>> {
@@ -276,11 +288,14 @@ impl Link for Wire {
         })
     }
 
-    fn group_name<'a>(&'a self, group: &'a Id) -> Reply<'a, Option<String>> {
-        self.read(
-            (GROUP_INFO, json!({"group_id": group})),
-            replies::group_name,
-        )
+    fn group_name<'a>(&'a self, group: &'a Id, fresh: bool) -> Reply<'a, Option<String>> {
+        // 从群列表里找，不调 `get_group_info`（施工 I-361）：NapCat 的那个不认 `no_cache`；SnowLuma 的现取时还要另查群等级，等级查不到
+        // 整个算没成。
+        Box::pin(async move {
+            let listed = self.listed(fresh).await?;
+            let found = listed.into_iter().find(|one| one.id == *group);
+            Ok(found.and_then(|one| one.name))
+        })
     }
 
     fn nickname(&self) -> Reply<'_, Option<String>> {
