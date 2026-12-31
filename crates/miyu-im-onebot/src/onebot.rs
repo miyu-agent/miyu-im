@@ -71,6 +71,7 @@ pub fn read(frame: Value) -> Frame {
             .or_else(|| ban(&frame))
             .or_else(|| happenings::happened(&frame))
             .or_else(|| renamed::renamed(&frame))
+            .or_else(|| renamed::group_renamed(&frame))
             .or_else(|| poke::poked(&frame)),
         "request" => request(&frame),
         _ => None,

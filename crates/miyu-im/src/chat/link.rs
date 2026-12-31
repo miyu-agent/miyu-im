@@ -352,7 +352,7 @@ pub trait Link: Send + Sync + fmt::Debug {
         unsupported()
     }
 
-    /// 机器人在的群（施工 O-58 上）。
+    /// 机器人在的群（施工 O-58 上），群名是平台上现在的；现取不到的照平台那头记着的答（施工 I-361）。
     fn groups(&self) -> Reply<'_, Vec<Group>> {
         unsupported()
     }
@@ -362,9 +362,10 @@ pub trait Link: Send + Sync + fmt::Debug {
         unsupported()
     }
 
-    /// 群 `group` 的群名，照原样；回了没有的是空的（施工 O-32）。
-    fn group_name<'a>(&'a self, group: &'a Id) -> Reply<'a, Option<String>> {
-        let _ = group;
+    /// 群 `group` 的群名，照原样；回了没有的是空的（施工 O-32）。`fresh` 的要平台上现在的，取不到就是没成；不是的照平台那头记着的
+    /// 答，可能是改名以前的（施工 I-361）。自己跟着平台的事件记群名的驱动不分这两样。
+    fn group_name<'a>(&'a self, group: &'a Id, fresh: bool) -> Reply<'a, Option<String>> {
+        let _ = (group, fresh);
         unsupported()
     }
 

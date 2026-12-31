@@ -13,8 +13,6 @@ pub const GROUP_LIST: &str = "get_group_list";
 pub const FRIEND_LIST: &str = "get_friend_list";
 /// 同 [`GROUP_LIST`]。
 pub const MEMBER_LIST: &str = "get_group_member_list";
-/// 同 [`GROUP_LIST`]。
-pub const GROUP_INFO: &str = "get_group_info";
 /// 同 [`GROUP_LIST`]：群文件最外一层、一个文件夹里的、一个文件的下载地址（施工 I-12）。
 pub const ROOT_FILES: &str = "get_group_root_files";
 /// 同 [`ROOT_FILES`]。
@@ -143,11 +141,6 @@ pub fn nickname(data: &Value) -> Option<String> {
         .as_str()
         .filter(|name| !name.trim().is_empty())
         .map(str::to_string)
-}
-
-/// `get_group_info` 回应的 `data` 里的群名 `group_name`，照原样；不是字的是空的。
-pub fn group_name(data: &Value) -> Option<String> {
-    data["group_name"].as_str().map(str::to_string)
 }
 
 /// 一张表的每一行：不是数组的什么都没有。

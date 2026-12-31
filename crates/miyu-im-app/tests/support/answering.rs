@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
+use super::roster::Roster;
 use super::{BOT, NICKNAME, NapCat, within};
 /// 假 NapCat 回的第一个发出去的消息编号。
 pub const FIRST_SENT: i64 = 90001;
@@ -41,11 +42,7 @@ pub type Rank = (i64, &'static str);
 /// 撤不了的那一条的编号（施工 O-31）：撤它回失败，说的是 [`unrecallable`]。
 pub const UNRECALLABLE: i64 = 4040;
 
-/// 假 NapCat 回的群名（`get_group_info`，施工 O-49）：每个群都是它。
-pub const GROUP_NAME: &str = "测试群";
-
-/// 假 NapCat 回的她在的群（`get_group_list`，施工 O-58 上）：群号、群名、人数。
-pub const LISTED_GROUPS: &[(i64, &str, u64)] = &[(777, GROUP_NAME, 12), (666, "另一个群", 30)];
+pub use super::roster::GROUP_NAME;
 
 /// 撤 [`UNRECALLABLE`] 时 NapCat 说的：前后带空白、超过 200 个字符，桥交回的去掉空白、截到 200 个字符。
 pub fn unrecallable() -> String {
@@ -79,16 +76,6 @@ struct Stock {
     asked: Vec<(String, String)>,
 }
 
-/// 回 `get_group_info`（施工 O-49）：每个群都叫 [`GROUP_NAME`]，问的群号记进问过的。
-fn group_info(action: &Value, stock: &Mutex<Stock>) -> Value {
-    let group = &action["params"]["group_id"];
-    let mut stock = stock.lock().expect("没 panic");
-    stock
-        .asked
-        .push(("get_group_info".to_string(), group.to_string()));
-    json!({"status": "ok", "retcode": 0, "data": {"group_id": group, "group_name": GROUP_NAME}, "message": "", "wording": "", "echo": action["echo"]})
-}
-
 /// 交给任务应答的假 NapCat。放下了任务跟着停。
 pub struct Answering {
     /// 要发给桥的帧。
@@ -103,6 +90,8 @@ pub struct Answering {
     asked: Arc<Mutex<Vec<i64>>>,
     /// 放进去的消息、东西和问过的（施工 O-33）。
     stock: Arc<Mutex<Stock>>,
+    /// 记着的群名、QQ 上现在的群名（施工 I-361）。
+    pub roster: Arc<Mutex<Roster>>,
     task: JoinHandle<()>,
 }
 
@@ -141,6 +130,8 @@ impl NapCat {
         let noted = Arc::clone(&asked);
         let stock = Arc::new(Mutex::new(Stock::default()));
         let stocked = Arc::clone(&stock);
+        let roster = Arc::new(Mutex::new(Roster::default()));
+        let listing = Arc::clone(&roster);
         let (mut sink, mut stream) = self.ws.split();
         let task = tokio::spawn(async move {
             let mut sent = FIRST_SENT;
@@ -170,8 +161,8 @@ impl NapCat {
                             kicked
                         } else if FETCHING.contains(&kind) {
                             fetched(&action, &stocked)
-                        } else if kind == "get_group_info" {
-                            group_info(&action, &stocked)
+                        } else if let Some(groups) = listing.lock().expect("没 panic").answer(&action) {
+                            groups
                         } else if kind == "_get_group_notice" {
                             super::notices::group_notices(&action)
                         } else {
@@ -187,7 +178,6 @@ impl NapCat {
                             && kind != "get_version_info"
                             && kind != "get_group_member_info"
                             && kind != "get_group_member_list"
-                            && kind != "get_group_info"
                             && kind != "get_login_info"
                             && kind != "_get_group_notice"
                             && kind != "get_group_list"
@@ -234,6 +224,7 @@ impl NapCat {
             reactions,
             asked,
             stock,
+            roster,
             task,
         }
     }
@@ -313,14 +304,7 @@ fn answer(
             | "group_poke"
             | "friend_poke",
         ) => ("ok", Value::Null),
-        // 她在的群、好友（施工 O-58 上，`cards.get`）：群照 [`LISTED_GROUPS`]，好友照给的群成员。
-        Some("get_group_list") => {
-            let list: Vec<Value> = LISTED_GROUPS
-                .iter()
-                .map(|(id, name, count)| json!({"group_id": id, "group_name": name, "member_count": count}))
-                .collect();
-            ("ok", Value::Array(list))
-        }
+        // 好友（施工 O-58 上，`cards.get`）：照给的群成员。
         Some("get_friend_list") => {
             let list: Vec<Value> = members
                 .iter()
@@ -442,17 +426,6 @@ impl Answering {
         self.actions.try_recv().ok()
     }
 
-    /// 桥问过哪些群的群名（施工 O-49），照先后。
-    pub fn group_infos(&self) -> Vec<i64> {
-        let stock = self.stock.lock().expect("没 panic");
-        stock
-            .asked
-            .iter()
-            .filter(|(action, _)| action == "get_group_info")
-            .filter_map(|(_, group)| group.parse().ok())
-            .collect()
-    }
-
     /// 桥问过哪些群成员，照先后。
     pub fn asked(&self) -> Vec<i64> {
         self.asked.lock().expect("没 panic").clone()
@@ -480,13 +453,13 @@ impl Answering {
             .insert(id.to_string(), json!({ "messages": messages }));
     }
 
-    /// 桥取过的：动作和 `message_id`、`file` 或 `id`，照先后（施工 O-33）。问群名的不算（施工 O-49，[`Answering::group_infos`]）。
+    /// 桥取过的：动作和 `message_id`、`file` 或 `id`，照先后（施工 O-33）。
     pub fn fetched(&self) -> Vec<(String, String)> {
         let stock = self.stock.lock().expect("没 panic");
         stock
             .asked
             .iter()
-            .filter(|(action, _)| action != "get_group_info" && action != "get_group_msg_history")
+            .filter(|(action, _)| action != "get_group_msg_history")
             .cloned()
             .collect()
     }

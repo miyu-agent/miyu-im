@@ -1,4 +1,4 @@
-//! 群名、群号（施工 O-49，`onebot.md` 第一条「群名」）：真核心拉起真桥、假 NapCat（每个群都叫 [`GROUP_NAME`]）。群会话 system
+//! 群名、群号（施工 O-49，`onebot.md` 第一条「群名」）：真核心拉起真桥、假 NapCat（列的这个群叫 [`GROUP_NAME`]）。群会话 system
 //! 的最后是那一段，名字、号对；群里再来一条不再问、不再放。私聊的最后是对方的名字和号那一段（施工 I-246）。群的、私聊的会话都不
 //! 自动起标题（施工 O-43），标题由桥设成群名、对方的名字（施工 I-246）。群名还跟着每条群消息交进场所的格的 `place`（施工 I-54，
 //! 给记忆），第一条就有；私聊不写。
@@ -83,11 +83,7 @@ async fn a_group_session_knows_its_name_and_number_and_a_private_chat_knows_who_
         1,
         "一小时里不再放：{log}"
     );
-    assert_eq!(
-        napcat.group_infos(),
-        [GROUP],
-        "问的是这个群，一小时里只问一次"
-    );
+    assert_eq!(napcat.listings(), [true], "一小时里只问一次");
     // 私聊放对方的名字和号（施工 I-246，2026-11-17 项目主人验收：私聊里她不知道自己在哪）。终端管理员的私聊交了才找到会话，
     // 第一轮赶不上，第二轮起带上。
     for (id, said) in [(3, "私聊在"), (4, "私聊还在")] {
@@ -160,6 +156,6 @@ async fn asked_every_time_the_same_name_is_set_once() {
     assert_eq!(napcat.group_reply(GROUP).await, "嗯");
     let log = run_log(&home.root);
     assert_eq!(log.matches("venue tail set").count(), 1, "{log}");
-    assert_eq!(napcat.group_infos(), [GROUP, GROUP], "每条都问了");
+    assert_eq!(napcat.listings(), [true; 2], "每条都问了");
     stopped(home).await;
 }

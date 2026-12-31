@@ -1,5 +1,5 @@
-//! 群名、群号（施工 O-49，`onebot.md` 第一条「群名」）：她在群里知道自己在哪个群。群会话找到、消息记下以后问 NapCat 的
-//! `get_group_info`，照出厂的模板（`system/group.txt`，给模型看的字，登记在 `docs/ledger.md`）写一段，经核心的
+//! 群名、群号（施工 O-49，`onebot.md` 第一条「群名」）：她在群里知道自己在哪个群。群会话找到、消息记下以后问平台
+//! （`Link::group_name`），照出厂的模板（`system/group.txt`，给模型看的字，登记在 `docs/ledger.md`）写一段，经核心的
 //! `system.append {content, session}` 放进这个会话的 system 尾部（核心的 `extensions.md`「放在 system 尾部的」）。
 //!
 //! - 放在 system：一直在、压缩不掉；群名很少改，改了才换一次（system 一换，这个会话前面的缓存就作废）。群名是群里的人改得了的字，
@@ -7,6 +7,8 @@
 //! - 问到了隔 `bridge.json` 的 `group_info_seconds` 再问，按平台、按群记（施工 I-70 上：两个平台群号一样不串）；问不到的（没连着、失败、名字是空的）照上一次问到的，从没问到的
 //!   这一次不放，下一条消息照样隔这么久再问：NapCat 一卡，不能每条消息都等一个时限。写的和上一次放的一样的不再交（核心照快照比，
 //!   交了也不换）。
+//! - 问的是平台上现在的（施工 I-361：实现自己记着的那一份，群改了名不一定跟着变）；现取不到、又从没知道过名字的，才照它记着的，
+//!   知道的不拿可能更老的盖掉。群改名的通知来了当场换记着的（[`Route::group_renamed`]），会话的 system、标题一起换，不等下一条消息。
 //! - 问到的群名同时交给场所的格的 `place`（施工 I-54，核心 E-4：她记下的记忆知道是在哪个群），所以在交消息以前问（[`Route::place`]），
 //!   交了以后再照它放 system（[`Route::titled`]）。
 //! - 支线（施工 O-36）是另一个会话：分叉以后照主线放的那一段给它也放一份，支线第一次请求的 system 和主线的一样。
@@ -19,8 +21,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::Route;
+use miyu_chat::VenueKind;
+
 use super::fields::{NAME, clean};
+use super::{Route, applied};
 use crate::TARGET;
 use crate::chat::{Id, Platform};
 use crate::core::{Gone, reason};
@@ -90,15 +94,17 @@ pub(super) fn group_name(name: &str) -> Option<String> {
 }
 
 impl Route {
-    /// 平台 `platform` 上的群 `group`（收进它的机器人号 `bot`）此刻叫什么：该问的问 NapCat，问到的记下；问不到的照上一次问到的，
-    /// 从没问到的是空的。
+    /// 平台 `platform` 上的群 `group`（收进它的机器人号 `bot`）此刻叫什么：该问的问平台现在的，问到的记下；问不到的照上一次知道的，
+    /// 从没知道过的照平台记着的，还没有的是空的。
     pub(super) async fn place(&mut self, platform: Platform, group: Id, bot: Id) -> Option<String> {
         if self.titles.due((platform, group.clone()), Instant::now()) {
+            let known = self.titles.names.contains_key(&(platform, group.clone()));
             let asked = match self.platforms.link(platform, &bot) {
-                Some(link) => link
-                    .group_name(&group)
-                    .await
-                    .map_err(|error| format!("{error:?}")),
+                Some(link) => match link.group_name(&group, true).await {
+                    Err(_) if !known => link.group_name(&group, false).await,
+                    asked => asked,
+                }
+                .map_err(|error| format!("{error:?}")),
                 None => Err("bot not connected".to_string()),
             };
             match asked
@@ -116,6 +122,38 @@ impl Route {
             }
         }
         self.titles.names.get(&(platform, group)).cloned()
+    }
+
+    /// 平台 `platform` 上的群 `group`（收到通知的机器人号 `bot`）改名叫 `name`（施工 I-361）：记着的换成它，洗完空的不动；从此刻起
+    /// 隔够了才再问，平台那头的列表慢一拍也盖不回老的。会话找到过的，system、标题当场换：没人说话的群也跟着变。
+    ///
+    /// # Errors
+    ///
+    /// 写不出去、等的时候核心断开。
+    pub(super) async fn group_renamed(
+        &mut self,
+        platform: Platform,
+        (bot, group): (Id, Id),
+        name: &str,
+    ) -> Result<(), Gone> {
+        let Some(name) = group_name(name) else {
+            return Ok(());
+        };
+        let key = (platform, group.clone());
+        self.titles.asked.insert(key.clone(), Instant::now());
+        self.titles.names.insert(key, name.clone());
+        // 拼不出场所的（号是整数，照说不会）、会话还没找过的，等下一条消息放。
+        let Ok(venue) = platform.venue(&bot, VenueKind::Group, &group) else {
+            return Ok(());
+        };
+        let Some(session) = self.venues.get(venue.id().as_str()).cloned() else {
+            return Ok(());
+        };
+        // 附加提示词先放好：桥重启以后还没来过消息的，这里只交群名会把它去掉。
+        let applied = self.applied(&venue);
+        self.noted(&session, applied::extra_prompt(&applied))
+            .await?;
+        self.titled(&session, (platform, group), Some(&name)).await
     }
 
     /// 平台 `platform` 上群号是 `group` 的群会话 `session`，群叫 `name`（[`Route::place`] 问到的，没有的不放）：照模板写一段放进它的 system 尾部，

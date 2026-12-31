@@ -1,4 +1,4 @@
-//! 群名片改了怎么认（施工 I-38）。
+//! 群名片改了怎么认（施工 I-38）、群改了名怎么认（施工 I-361）。
 
 use miyu_im::chat::Id;
 use serde_json::json;
@@ -39,4 +39,29 @@ fn other_notices_and_unreadable_numbers_are_not_renames() {
         None,
         "没有群号"
     );
+}
+
+#[test]
+fn a_renamed_group_is_read_whoever_did_it() {
+    let frame = json!({"post_type": "notice", "notice_type": "notify", "sub_type": "group_name", "self_id": 9,
+        "group_id": 31, "user_id": 0, "name_new": "直播通知群"});
+    assert_eq!(
+        group_renamed(&frame),
+        Some(Event::GroupRenamed {
+            bot: Id::from(9),
+            group: Id::from(31),
+            name: "直播通知群".to_string()
+        })
+    );
+    for (key, odd) in [
+        ("name_new", json!(null)),
+        ("name_new", json!(5)),
+        ("group_id", json!(null)),
+        ("sub_type", json!("title")),
+        ("notice_type", json!("group_card")),
+    ] {
+        let mut frame = frame.clone();
+        frame[key] = odd;
+        assert_eq!(group_renamed(&frame), None, "{frame}");
+    }
 }

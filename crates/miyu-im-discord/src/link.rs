@@ -199,7 +199,7 @@ impl Link for Bot {
         true
     }
 
-    fn group_name<'a>(&'a self, group: &'a Id) -> Reply<'a, Option<String>> {
+    fn group_name<'a>(&'a self, group: &'a Id, _: bool) -> Reply<'a, Option<String>> {
         let title = self.known.title(group.as_str());
         Box::pin(async move { Ok(title) })
     }
