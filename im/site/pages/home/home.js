@@ -19,6 +19,7 @@ import { todayPanel } from './today.js';
 import { chooseConnection, chosenOf, EVERY, goTo, onConnection } from '../../shell/connection.js';
 import { openWizard } from './wizard.js';
 import { entries } from '../venues/model.js';
+import { connectionSignature } from './connection-signature.js';
 
 /** 在 `view` 里起首页：`request` 调宿主的方法。交回 update(connections)、dispose()。 */
 export function mountHome(view, { request }) {
@@ -29,6 +30,7 @@ export function mountHome(view, { request }) {
   let logs = [];
   let level = 'all';
   let names = new Map();
+  let drawnConnections = '';
   // 名单里的群、私聊各几个（施工 I-222）；还没问到的是空的，不画那一块。
   let listed = null;
   // 日志看活动还是原始的（施工 I-19）：记在这台浏览器上。
@@ -134,8 +136,11 @@ export function mountHome(view, { request }) {
   draw();
   return {
     update(now) {
+      const signature = connectionSignature(now);
       connections = now;
       wizard?.update(now);
+      if (signature === drawnConnections) return;
+      drawnConnections = signature;
       draw();
       refresh();
     },
